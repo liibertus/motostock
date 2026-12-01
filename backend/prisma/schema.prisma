@@ -1,15 +1,108 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
 generator client {
-  provider = "prisma-client"
-  output   = "../generated/prisma"
+  provider = "prisma-client-js"
 }
 
 datasource db {
   provider = "mysql"
   url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  STAFF
+}
+
+enum TransactionType {
+  IN
+  OUT
+}
+
+enum ReturnType {
+  CUSTOMER
+  SUPPLIER
+}
+
+enum ReturnCondition {
+  GOOD
+  DAMAGED
+}
+
+model User {
+  id           Int                @id @default(autoincrement())
+  name         String
+  email        String             @unique
+  password     String
+  role         Role               @default(STAFF)
+  isActive     Boolean            @default(true)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  transactions StockTransaction[]
+  returns      StockReturn[]
+}
+
+model Supplier {
+  id           Int                @id @default(autoincrement())
+  name         String
+  phone        String?
+  address      String?
+  leadTimeDays Int                @default(3)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  items        Item[]
+  transactions StockTransaction[]
+}
+
+model Item {
+  id             Int                @id @default(autoincrement())
+  sku            String             @unique
+  name           String
+  category       String
+  motorcycleType String
+  unit           String             @default("pcs")
+  price          Int
+  stock          Int                @default(0)
+  damagedStock   Int                @default(0)
+  minStock       Int                @default(5)
+  supplierId     Int?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  supplier       Supplier?          @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  transactions   StockTransaction[]
+  returns        StockReturn[]
+}
+
+model StockTransaction {
+  id              Int             @id @default(autoincrement())
+  refCode         String          @unique
+  type            TransactionType
+  itemId          Int
+  supplierId      Int?
+  userId          Int
+  quantity        Int
+  notes           String?
+  transactionDate DateTime        @default(now())
+  createdAt       DateTime        @default(now())
+
+  item            Item            @relation(fields: [itemId], references: [id])
+  supplier        Supplier?       @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  user            User            @relation(fields: [userId], references: [id])
+}
+
+model StockReturn {
+  id         Int             @id @default(autoincrement())
+  refCode    String          @unique
+  returnType ReturnType
+  condition  ReturnCondition
+  itemId     Int
+  userId     Int
+  quantity   Int
+  reason     String
+  returnDate DateTime        @default(now())
+  createdAt  DateTime        @default(now())
+
+  item       Item            @relation(fields: [itemId], references: [id])
+  user       User            @relation(fields: [userId], references: [id])
 }
