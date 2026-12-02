@@ -1,4 +1,5 @@
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { useEffect } from "react";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import MainLayout from "./Layouts/MainLayout";
 import Dashboard from "./pages/Dashboard";
 import Forecasting from "./pages/Forecasting";
@@ -15,9 +16,38 @@ import Register from "./pages/Register";
 import Pengaturan from "./pages/Pengaturan";
 import Profil from "./pages/Profil";
 
+const PAGE_TITLES = {
+  "/login": "Login",
+  "/register": "Register",
+  "/dashboard": "Dashboard",
+  "/forecasting": "Forecasting",
+  "/data-barang": "Data Barang",
+  "/data-supplier": "Data Supplier",
+  "/transaksi/pembelian": "Transaksi Pembelian",
+  "/transaksi/penjualan": "Transaksi Penjualan",
+  "/return-barang": "Return Barang",
+  "/laporan/pembelian": "Laporan Pembelian",
+  "/laporan/penjualan": "Laporan Penjualan",
+  "/bukti-transaksi": "Bukti Transaksi",
+  "/pengaturan": "Pengaturan",
+  "/profil": "Profil",
+};
+
+function TitleUpdater() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const pageTitle = PAGE_TITLES[pathname];
+    document.title = pageTitle ? `${pageTitle} | MotoStock` : "MotoStock";
+  }, [pathname]);
+
+  return null;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
+      <TitleUpdater />
       <Routes>
         <Route path="/" element={<Navigate to="/login" replace />} />
 
