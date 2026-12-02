@@ -1,14 +1,8 @@
 import { useEffect } from "react";
-import {
-  BrowserRouter,
-  Routes,
-  Route,
-  Navigate,
-  useLocation,
-} from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import MainLayout from "./Layouts/MainLayout";
-import { InventoryProvider } from "./context/InventoryContext";
-import { SettingsProvider } from "./context/SettingsContext";
+// import { InventoryProvider } from "./context/InventoryContext";
+// import { SettingsProvider } from "./context/SettingsContext";
 import Dashboard from "./pages/Dashboard";
 import Forecasting from "./pages/Forecasting";
 import DataBarang from "./pages/DataBarang";
@@ -20,6 +14,9 @@ import LaporanPembelian from "./pages/LaporanPembelian";
 import LaporanPenjualan from "./pages/LaporanPenjualan";
 import BuktiTransaksi from "./pages/BuktiTransaksi";
 import Login from "./pages/Login";
+
+// import { AuthProvider } from "./context/AuthContext";
+// import ProtectedRoute from "./routes/ProtectedRoute";
 import Register from "./pages/Register";
 import Pengaturan from "./pages/Pengaturan";
 import Profil from "./pages/Profil";
@@ -54,41 +51,31 @@ function TitleUpdater() {
 
 export default function App() {
   return (
-    <SettingsProvider>
-      <InventoryProvider>
-        <BrowserRouter>
-          <TitleUpdater />
-          <Routes>
-            <Route path="/" element={<Navigate to="/login" replace />} />
+    <BrowserRouter>
+      <TitleUpdater />
+      <Routes>
+        <Route path="/" element={<Navigate to="/login" replace />} />
 
-            <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
 
-            <Route element={<MainLayout />}>
-              <Route path="/dashboard" element={<Dashboard />} />
-              <Route path="/forecasting" element={<Forecasting />} />
-              <Route path="/data-barang" element={<DataBarang />} />
-              <Route path="/data-supplier" element={<DataSupplier />} />
-              <Route
-                path="/transaksi/pembelian"
-                element={<TransaksiPembelian />}
-              />
-              <Route
-                path="/transaksi/penjualan"
-                element={<TransaksiPenjualan />}
-              />
-              <Route path="/return-barang" element={<ReturnBarang />} />
-              <Route path="/laporan/pembelian" element={<LaporanPembelian />} />
-              <Route path="/laporan/penjualan" element={<LaporanPenjualan />} />
-              <Route path="/bukti-transaksi" element={<BuktiTransaksi />} />
-              <Route path="/pengaturan" element={<Pengaturan />} />
-              <Route path="/profil" element={<Profil />} />
-            </Route>
+        <Route element={<MainLayout />}>
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/forecasting" element={<Forecasting />} />
+          <Route path="/data-barang" element={<DataBarang />} />
+          <Route path="/data-supplier" element={<DataSupplier />} />
+          <Route path="/transaksi/pembelian" element={<TransaksiPembelian />} />
+          <Route path="/transaksi/penjualan" element={<TransaksiPenjualan />} />
+          <Route path="/return-barang" element={<ReturnBarang />} />
+          <Route path="/laporan/pembelian" element={<LaporanPembelian />} />
+          <Route path="/laporan/penjualan" element={<LaporanPenjualan />} />
+          <Route path="/bukti-transaksi" element={<BuktiTransaksi />} />
+          <Route path="/pengaturan" element={<Pengaturan />} />
+          <Route path="/profil" element={<Profil />} />
+        </Route>
 
-            <Route path="*" element={<Navigate to="/dashboard" replace />} />
-          </Routes>
-        </BrowserRouter>
-      </InventoryProvider>
-    </SettingsProvider>
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      </Routes>
+    </BrowserRouter>
   );
 }
