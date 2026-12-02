@@ -6,16 +6,10 @@ import Register from "./pages/Register";
 
 function PlaceholderPage({ title }) {
   return (
-    <div
-      style={{
-        background: "#fff",
-        borderRadius: "16px",
-        padding: "20px",
-      }}
-    >
-      <h2 style={{ margin: 0, color: "#04132B" }}>{title}</h2>
-      <p style={{ marginTop: "6px", color: "#64748B", fontSize: "14px" }}>
-        Halaman {title} sedang disiapkan.
+    <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200/70">
+      <h2 className="text-lg font-bold text-[#04132B]">{title}</h2>
+      <p className="text-sm text-slate-500 mt-1">
+        Halaman {title} sedang disiapkan untuk modul MotoStock.
       </p>
     </div>
   );
@@ -26,13 +20,16 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
         <Route
           path="/Dashboard"
           element={<Navigate to="/dashboard" replace />}
         />
 
+        {/* Halaman Auth (harus pakai tag <Route>) */}
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+
+        {/* Halaman Utama (di dalam MainLayout) */}
         <Route element={<MainLayout />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route

@@ -94,7 +94,6 @@ export default function MainLayout() {
 
   return (
     <div className="min-h-screen w-full bg-[#ECEEF2] p-3 sm:p-4 flex flex-col lg:flex-row gap-4">
-      {/* Sidebar Desktop */}
       <aside className="hidden lg:flex w-64 shrink-0 bg-[#04132B] text-white rounded-3xl p-4 flex-col justify-between shadow-lg">
         <div className="space-y-4">
           <div className="flex items-center gap-3 pb-3.5 border-b border-white/15">
@@ -209,7 +208,6 @@ export default function MainLayout() {
         </div>
       </aside>
 
-      {/* Drawer Sidebar Mobile */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
@@ -329,7 +327,6 @@ export default function MainLayout() {
         </div>
       )}
 
-      {/* Area Kanan: Header, Konten Outlet, dan Footer */}
       <div className="flex-1 min-w-0 flex flex-col gap-4">
         <header className="bg-white rounded-2xl px-5 sm:px-7 py-4 shadow-sm border border-slate-200/70 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
