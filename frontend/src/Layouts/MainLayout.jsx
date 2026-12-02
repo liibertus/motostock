@@ -3,28 +3,30 @@ import {
   Link,
   NavLink,
   Outlet,
-  useNavigate,
   useLocation,
+  useNavigate,
 } from "react-router-dom";
+import { toast } from "sonner";
 import {
-  LayoutGrid,
-  TrendingUp,
-  Package,
-  Users,
-  ShoppingBag,
   ArrowDownToLine,
   ArrowUpFromLine,
-  Repeat,
-  FileText,
-  Receipt,
-  Settings,
-  LogOut,
-  UserCircle2,
-  Wrench,
-  Menu,
-  X,
   ChevronDown,
+  FileText,
+  LayoutGrid,
+  LogOut,
+  Menu,
+  Package,
+  Receipt,
+  Repeat,
+  Settings,
+  ShoppingBag,
+  TrendingUp,
+  UserCircle2,
+  Users,
+  Wrench,
+  X,
 } from "lucide-react";
+import { useAuth } from "../context/AuthContext";
 import logoMotoStock from "../assets/logo-motostock.jpg";
 
 const navLinkClass = ({ isActive }) =>
@@ -41,61 +43,63 @@ const subLinkClass = ({ isActive }) =>
       : "text-slate-300 hover:bg-white/10 hover:text-white"
   }`;
 
-const pageMeta = {
+const PAGE_META = {
   "/dashboard": {
     title: "Dashboard",
-    subtitle:
-      "Selasa, 1 Desember 2026 | Ringkasan Stok & Prediksi Suku Cadang Motor",
+    subtitle: "Ringkasan Stok & Prediksi Suku Cadang Motor",
   },
   "/forecasting": {
     title: "Forecasting",
-    subtitle:
-      "Selasa, 1 Desember 2026 | Prediksi Kebutuhan Stok & Rekomendasi Restock (Moving Average)",
+    subtitle: "Prediksi Kebutuhan Stok & Rekomendasi Restock (Moving Average)",
   },
   "/data-barang": {
     title: "Data Barang",
-    subtitle: "Selasa, 1 Desember 2026 | Manajemen SKU & Stok Suku Cadang",
+    subtitle: "Manajemen SKU & Stok Suku Cadang",
   },
   "/data-supplier": {
     title: "Data Supplier",
-    subtitle: "Selasa, 1 Desember 2026 | Daftar Pemasok Suku Cadang Motor",
+    subtitle: "Daftar Pemasok Suku Cadang Motor",
   },
   "/transaksi/pembelian": {
     title: "Pembelian",
-    subtitle: "Selasa, 1 Desember 2026 | Pencatatan Restock & Barang Masuk",
+    subtitle: "Pencatatan Restock & Barang Masuk",
   },
   "/transaksi/penjualan": {
     title: "Penjualan",
-    subtitle: "Selasa, 1 Desember 2026 | Pencatatan Barang Keluar & Transaksi",
+    subtitle: "Pencatatan Barang Keluar & Transaksi",
   },
   "/return-barang": {
     title: "Return Barang",
-    subtitle:
-      "Selasa, 1 Desember 2026 | Pengembalian & Pengecekan Barang Rusak",
+    subtitle: "Pengembalian & Pengecekan Barang Rusak",
   },
   "/laporan/pembelian": {
     title: "Laporan Pembelian",
-    subtitle: "Selasa, 1 Desember 2026 | Rekapitulasi Transaksi Pembelian",
+    subtitle: "Rekapitulasi Transaksi Pembelian",
   },
   "/laporan/penjualan": {
     title: "Laporan Penjualan",
-    subtitle: "Selasa, 1 Desember 2026 | Rekapitulasi Transaksi Penjualan",
+    subtitle: "Rekapitulasi Transaksi Penjualan",
   },
   "/bukti-transaksi": {
     title: "Bukti Transaksi",
-    subtitle: "Selasa, 1 Desember 2026 | Arsip Nota & Struk Transaksi",
+    subtitle: "Arsip Nota & Struk Transaksi",
   },
   "/pengaturan": {
     title: "Pengaturan",
-    subtitle:
-      "Selasa, 1 Desember 2026 | Prediksi Kebutuhan Stok & Rekomendasi Restock (Moving Average)",
+    subtitle: "Preferensi Antarmuka, Tema & Konfigurasi Sistem",
   },
   "/profil": {
     title: "Profil",
-    subtitle:
-      "Selasa, 1 Desember 2026 | Prediksi Kebutuhan Stok & Rekomendasi Restock (Moving Average)",
+    subtitle: "Informasi Akun, Hak Akses & Aktivitas Terbaru",
   },
 };
+
+const TODAY_LABEL = new Intl.DateTimeFormat("id-ID", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+}).format(new Date());
 
 function BrandLogo({ size = "lg" }) {
   const boxClass =
@@ -120,6 +124,17 @@ function BrandLogo({ size = "lg" }) {
   );
 }
 
+function NavIcon({ icon: Icon, isMobile }) {
+  if (isMobile) {
+    return <Icon className="w-4 h-4 text-[#FF7A1A] shrink-0" />;
+  }
+  return (
+    <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
+      <Icon className="w-4 h-4" />
+    </span>
+  );
+}
+
 function DropdownPanel({ isOpen, children }) {
   return (
     <div
@@ -138,7 +153,201 @@ function DropdownPanel({ isOpen, children }) {
   );
 }
 
+function SidebarNav({
+  isMobile = false,
+  onNavigate,
+  isTransaksiRoute,
+  isLaporanRoute,
+  isTransaksiOpen,
+  isLaporanOpen,
+  toggleMenu,
+}) {
+  return (
+    <nav className="space-y-1">
+      <NavLink to="/dashboard" onClick={onNavigate} className={navLinkClass}>
+        <NavIcon icon={LayoutGrid} isMobile={isMobile} />
+        <span>Dashboard</span>
+      </NavLink>
+
+      <NavLink to="/forecasting" onClick={onNavigate} className={navLinkClass}>
+        <NavIcon icon={TrendingUp} isMobile={isMobile} />
+        <span>Forecasting</span>
+      </NavLink>
+
+      <NavLink to="/data-barang" onClick={onNavigate} className={navLinkClass}>
+        <NavIcon icon={Package} isMobile={isMobile} />
+        <span>Data Barang</span>
+      </NavLink>
+
+      <NavLink to="/data-supplier" onClick={onNavigate} className={navLinkClass}>
+        <NavIcon icon={Users} isMobile={isMobile} />
+        <span>Data Supplier</span>
+      </NavLink>
+
+      {/* Dropdown Transaksi */}
+      <div className="pt-0.5">
+        <button
+          type="button"
+          onClick={() => toggleMenu("transaksi")}
+          aria-expanded={isTransaksiOpen}
+          className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition duration-200 cursor-pointer ${
+            isTransaksiRoute
+              ? "bg-white/10 text-white"
+              : "text-slate-200 hover:bg-white/10 hover:text-white"
+          }`}
+        >
+          <span className="flex items-center gap-3">
+            <NavIcon icon={ShoppingBag} isMobile={isMobile} />
+            <span>Transaksi</span>
+          </span>
+          <ChevronDown
+            className={`w-4 h-4 text-slate-300 transition-transform duration-300 ${
+              isTransaksiOpen ? "rotate-180 text-[#FF7A1A]" : ""
+            }`}
+          />
+        </button>
+
+        <DropdownPanel isOpen={isTransaksiOpen}>
+          <NavLink
+            to="/transaksi/pembelian"
+            onClick={onNavigate}
+            className={subLinkClass}
+          >
+            {({ isActive }) => (
+              <>
+                <span className="flex items-center gap-2.5">
+                  {!isMobile && (
+                    <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
+                      <ArrowDownToLine className="w-3.5 h-3.5" />
+                    </span>
+                  )}
+                  <span>Pembelian</span>
+                </span>
+                {!isMobile && isActive && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
+                )}
+              </>
+            )}
+          </NavLink>
+
+          <NavLink
+            to="/transaksi/penjualan"
+            onClick={onNavigate}
+            className={subLinkClass}
+          >
+            {({ isActive }) => (
+              <>
+                <span className="flex items-center gap-2.5">
+                  {!isMobile && (
+                    <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
+                      <ArrowUpFromLine className="w-3.5 h-3.5" />
+                    </span>
+                  )}
+                  <span>Penjualan</span>
+                </span>
+                {!isMobile && isActive && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
+                )}
+              </>
+            )}
+          </NavLink>
+        </DropdownPanel>
+      </div>
+
+      <NavLink to="/return-barang" onClick={onNavigate} className={navLinkClass}>
+        <NavIcon icon={Repeat} isMobile={isMobile} />
+        <span>Return Barang</span>
+      </NavLink>
+
+      {/* Dropdown Laporan */}
+      <div className="pt-0.5">
+        <button
+          type="button"
+          onClick={() => toggleMenu("laporan")}
+          aria-expanded={isLaporanOpen}
+          className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition duration-200 cursor-pointer ${
+            isLaporanRoute
+              ? "bg-white/10 text-white"
+              : "text-slate-200 hover:bg-white/10 hover:text-white"
+          }`}
+        >
+          <span className="flex items-center gap-3">
+            <NavIcon icon={FileText} isMobile={isMobile} />
+            <span>Laporan</span>
+          </span>
+          <ChevronDown
+            className={`w-4 h-4 text-slate-300 transition-transform duration-300 ${
+              isLaporanOpen ? "rotate-180 text-[#FF7A1A]" : ""
+            }`}
+          />
+        </button>
+
+        <DropdownPanel isOpen={isLaporanOpen}>
+          <NavLink
+            to="/laporan/pembelian"
+            onClick={onNavigate}
+            className={subLinkClass}
+          >
+            {({ isActive }) => (
+              <>
+                <span className="flex items-center gap-2.5">
+                  {!isMobile && (
+                    <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
+                      <FileText className="w-3.5 h-3.5" />
+                    </span>
+                  )}
+                  <span>Laporan Pembelian</span>
+                </span>
+                {!isMobile && isActive && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
+                )}
+              </>
+            )}
+          </NavLink>
+
+          <NavLink
+            to="/laporan/penjualan"
+            onClick={onNavigate}
+            className={subLinkClass}
+          >
+            {({ isActive }) => (
+              <>
+                <span className="flex items-center gap-2.5">
+                  {!isMobile && (
+                    <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
+                      <FileText className="w-3.5 h-3.5" />
+                    </span>
+                  )}
+                  <span>Laporan Penjualan</span>
+                </span>
+                {!isMobile && isActive && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
+                )}
+              </>
+            )}
+          </NavLink>
+        </DropdownPanel>
+      </div>
+
+      <NavLink
+        to="/bukti-transaksi"
+        onClick={onNavigate}
+        className={navLinkClass}
+      >
+        <NavIcon icon={Receipt} isMobile={isMobile} />
+        <span>Bukti Transaksi</span>
+      </NavLink>
+
+      <NavLink to="/pengaturan" onClick={onNavigate} className={navLinkClass}>
+        <NavIcon icon={Settings} isMobile={isMobile} />
+        <span>Pengaturan</span>
+      </NavLink>
+    </nav>
+  );
+}
+
 export default function MainLayout() {
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -149,28 +358,29 @@ export default function MainLayout() {
 
   const isTransaksiRoute = location.pathname.startsWith("/transaksi");
   const isLaporanRoute = location.pathname.startsWith("/laporan");
-
   const isTransaksiOpen = isTransaksiRoute || manualOpenMenus.transaksi;
   const isLaporanOpen = isLaporanRoute || manualOpenMenus.laporan;
 
   const toggleMenu = (key) => {
     if (key === "transaksi" && isTransaksiRoute) return;
     if (key === "laporan" && isLaporanRoute) return;
-
-    setManualOpenMenus((prev) => ({
-      ...prev,
-      [key]: !prev[key],
-    }));
+    setManualOpenMenus((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const currentMeta = pageMeta[location.pathname] || {
-    title: "Dashboard",
-    subtitle:
-      "Selasa, 1 Desember 2026 | Ringkasan Stok & Prediksi Suku Cadang Motor",
-  };
+  const currentMeta = PAGE_META[location.pathname] || PAGE_META["/dashboard"];
 
   const handleLogout = () => {
-    navigate("/login");
+    logout();
+    toast.success("Berhasil logout dari MotoStock.");
+    navigate("/login", { replace: true });
+  };
+
+  const navProps = {
+    isTransaksiRoute,
+    isLaporanRoute,
+    isTransaksiOpen,
+    isLaporanOpen,
+    toggleMenu,
   };
 
   return (
@@ -184,177 +394,7 @@ export default function MainLayout() {
               MotoStock
             </span>
           </div>
-
-          <nav className="space-y-1">
-            <NavLink to="/dashboard" className={navLinkClass}>
-              <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
-                <LayoutGrid className="w-4 h-4" />
-              </span>
-              <span>Dashboard</span>
-            </NavLink>
-
-            <NavLink to="/forecasting" className={navLinkClass}>
-              <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
-                <TrendingUp className="w-4 h-4" />
-              </span>
-              <span>Forecasting</span>
-            </NavLink>
-
-            <NavLink to="/data-barang" className={navLinkClass}>
-              <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
-                <Package className="w-4 h-4" />
-              </span>
-              <span>Data Barang</span>
-            </NavLink>
-
-            <NavLink to="/data-supplier" className={navLinkClass}>
-              <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
-                <Users className="w-4 h-4" />
-              </span>
-              <span>Data Supplier</span>
-            </NavLink>
-
-            {/* Dropdown Transaksi */}
-            <div className="pt-0.5">
-              <button
-                type="button"
-                onClick={() => toggleMenu("transaksi")}
-                aria-expanded={isTransaksiOpen}
-                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition duration-200 cursor-pointer ${
-                  isTransaksiRoute
-                    ? "bg-white/10 text-white"
-                    : "text-slate-200 hover:bg-white/10 hover:text-white"
-                }`}
-              >
-                <span className="flex items-center gap-3">
-                  <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
-                    <ShoppingBag className="w-4 h-4" />
-                  </span>
-                  <span>Transaksi</span>
-                </span>
-                <ChevronDown
-                  className={`w-4 h-4 text-slate-300 transition-transform duration-300 ${
-                    isTransaksiOpen ? "rotate-180 text-[#FF7A1A]" : ""
-                  }`}
-                />
-              </button>
-
-              <DropdownPanel isOpen={isTransaksiOpen}>
-                <NavLink to="/transaksi/pembelian" className={subLinkClass}>
-                  {({ isActive }) => (
-                    <>
-                      <span className="flex items-center gap-2.5">
-                        <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
-                          <ArrowDownToLine className="w-3.5 h-3.5" />
-                        </span>
-                        <span>Pembelian</span>
-                      </span>
-                      {isActive && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
-                      )}
-                    </>
-                  )}
-                </NavLink>
-
-                <NavLink to="/transaksi/penjualan" className={subLinkClass}>
-                  {({ isActive }) => (
-                    <>
-                      <span className="flex items-center gap-2.5">
-                        <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
-                          <ArrowUpFromLine className="w-3.5 h-3.5" />
-                        </span>
-                        <span>Penjualan</span>
-                      </span>
-                      {isActive && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
-                      )}
-                    </>
-                  )}
-                </NavLink>
-              </DropdownPanel>
-            </div>
-
-            <NavLink to="/return-barang" className={navLinkClass}>
-              <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
-                <Repeat className="w-4 h-4" />
-              </span>
-              <span>Return Barang</span>
-            </NavLink>
-
-            {/* Dropdown Laporan */}
-            <div className="pt-0.5">
-              <button
-                type="button"
-                onClick={() => toggleMenu("laporan")}
-                aria-expanded={isLaporanOpen}
-                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition duration-200 cursor-pointer ${
-                  isLaporanRoute
-                    ? "bg-white/10 text-white"
-                    : "text-slate-200 hover:bg-white/10 hover:text-white"
-                }`}
-              >
-                <span className="flex items-center gap-3">
-                  <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
-                    <FileText className="w-4 h-4" />
-                  </span>
-                  <span>Laporan</span>
-                </span>
-                <ChevronDown
-                  className={`w-4 h-4 text-slate-300 transition-transform duration-300 ${
-                    isLaporanOpen ? "rotate-180 text-[#FF7A1A]" : ""
-                  }`}
-                />
-              </button>
-
-              <DropdownPanel isOpen={isLaporanOpen}>
-                <NavLink to="/laporan/pembelian" className={subLinkClass}>
-                  {({ isActive }) => (
-                    <>
-                      <span className="flex items-center gap-2.5">
-                        <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
-                          <FileText className="w-3.5 h-3.5" />
-                        </span>
-                        <span>Laporan Pembelian</span>
-                      </span>
-                      {isActive && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
-                      )}
-                    </>
-                  )}
-                </NavLink>
-
-                <NavLink to="/laporan/penjualan" className={subLinkClass}>
-                  {({ isActive }) => (
-                    <>
-                      <span className="flex items-center gap-2.5">
-                        <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
-                          <FileText className="w-3.5 h-3.5" />
-                        </span>
-                        <span>Laporan Penjualan</span>
-                      </span>
-                      {isActive && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
-                      )}
-                    </>
-                  )}
-                </NavLink>
-              </DropdownPanel>
-            </div>
-
-            <NavLink to="/bukti-transaksi" className={navLinkClass}>
-              <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
-                <Receipt className="w-4 h-4" />
-              </span>
-              <span>Bukti Transaksi</span>
-            </NavLink>
-
-            <NavLink to="/pengaturan" className={navLinkClass}>
-              <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
-                <Settings className="w-4 h-4" />
-              </span>
-              <span>Pengaturan</span>
-            </NavLink>
-          </nav>
+          <SidebarNav {...navProps} />
         </div>
 
         <div className="pt-4 mt-4 border-t border-white/10">
@@ -394,142 +434,11 @@ export default function MainLayout() {
                   <X className="w-4 h-4" />
                 </button>
               </div>
-
-              <nav className="space-y-1">
-                <NavLink
-                  to="/dashboard"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={navLinkClass}
-                >
-                  <LayoutGrid className="w-4 h-4 text-[#FF7A1A]" />
-                  <span>Dashboard</span>
-                </NavLink>
-                <NavLink
-                  to="/forecasting"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={navLinkClass}
-                >
-                  <TrendingUp className="w-4 h-4 text-[#FF7A1A]" />
-                  <span>Forecasting</span>
-                </NavLink>
-                <NavLink
-                  to="/data-barang"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={navLinkClass}
-                >
-                  <Package className="w-4 h-4 text-[#FF7A1A]" />
-                  <span>Data Barang</span>
-                </NavLink>
-                <NavLink
-                  to="/data-supplier"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={navLinkClass}
-                >
-                  <Users className="w-4 h-4 text-[#FF7A1A]" />
-                  <span>Data Supplier</span>
-                </NavLink>
-
-                {/* Dropdown Transaksi Mobile */}
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => toggleMenu("transaksi")}
-                    aria-expanded={isTransaksiOpen}
-                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-200 hover:bg-white/10 hover:text-white transition cursor-pointer"
-                  >
-                    <span className="flex items-center gap-3">
-                      <ShoppingBag className="w-4 h-4 text-[#FF7A1A]" />
-                      <span>Transaksi</span>
-                    </span>
-                    <ChevronDown
-                      className={`w-4 h-4 text-slate-300 transition-transform duration-300 ${
-                        isTransaksiOpen ? "rotate-180 text-[#FF7A1A]" : ""
-                      }`}
-                    />
-                  </button>
-
-                  <DropdownPanel isOpen={isTransaksiOpen}>
-                    <NavLink
-                      to="/transaksi/pembelian"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={subLinkClass}
-                    >
-                      <span>Pembelian</span>
-                    </NavLink>
-                    <NavLink
-                      to="/transaksi/penjualan"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={subLinkClass}
-                    >
-                      <span>Penjualan</span>
-                    </NavLink>
-                  </DropdownPanel>
-                </div>
-
-                <NavLink
-                  to="/return-barang"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={navLinkClass}
-                >
-                  <Repeat className="w-4 h-4 text-[#FF7A1A]" />
-                  <span>Return Barang</span>
-                </NavLink>
-
-                {/* Dropdown Laporan Mobile */}
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => toggleMenu("laporan")}
-                    aria-expanded={isLaporanOpen}
-                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-200 hover:bg-white/10 hover:text-white transition cursor-pointer"
-                  >
-                    <span className="flex items-center gap-3">
-                      <FileText className="w-4 h-4 text-[#FF7A1A]" />
-                      <span>Laporan</span>
-                    </span>
-                    <ChevronDown
-                      className={`w-4 h-4 text-slate-300 transition-transform duration-300 ${
-                        isLaporanOpen ? "rotate-180 text-[#FF7A1A]" : ""
-                      }`}
-                    />
-                  </button>
-
-                  <DropdownPanel isOpen={isLaporanOpen}>
-                    <NavLink
-                      to="/laporan/pembelian"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={subLinkClass}
-                    >
-                      <span>Laporan Pembelian</span>
-                    </NavLink>
-                    <NavLink
-                      to="/laporan/penjualan"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={subLinkClass}
-                    >
-                      <span>Laporan Penjualan</span>
-                    </NavLink>
-                  </DropdownPanel>
-                </div>
-
-                <NavLink
-                  to="/bukti-transaksi"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={navLinkClass}
-                >
-                  <Receipt className="w-4 h-4 text-[#FF7A1A]" />
-                  <span>Bukti Transaksi</span>
-                </NavLink>
-
-                <NavLink
-                  to="/pengaturan"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={navLinkClass}
-                >
-                  <Settings className="w-4 h-4 text-[#FF7A1A]" />
-                  <span>Pengaturan</span>
-                </NavLink>
-              </nav>
+              <SidebarNav
+                {...navProps}
+                isMobile
+                onNavigate={() => setMobileMenuOpen(false)}
+              />
             </div>
 
             <button
@@ -562,7 +471,7 @@ export default function MainLayout() {
                 {currentMeta.title}
               </h1>
               <p className="text-xs text-slate-500 mt-0.5">
-                {currentMeta.subtitle}
+                {TODAY_LABEL} | {currentMeta.subtitle}
               </p>
             </div>
           </div>
@@ -573,10 +482,10 @@ export default function MainLayout() {
             className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-100/80 transition shrink-0 cursor-pointer"
           >
             <UserCircle2 className="w-5 h-5 text-[#FF7A1A]" />
-            <span>Rifa</span>
+            <span>{user?.full_name || "Pengguna"}</span>
             <span className="text-slate-400">|</span>
             <span className="text-slate-600 hidden sm:inline">
-              Admin Gudang
+              {user?.role_label || "Admin Gudang"}
             </span>
           </Link>
         </header>
@@ -589,7 +498,7 @@ export default function MainLayout() {
           <span>
             2026 MotoStock - Sistem Manajemen Stok & Prediksi Suku Cadang Motor
           </span>
-          <span>Admin Gudang - Kota Padang</span>
+          <span>{user?.role_label || "Admin Gudang"} - Kota Padang</span>
         </footer>
       </div>
     </div>
