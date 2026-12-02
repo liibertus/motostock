@@ -1,223 +1,158 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import api from "../api/axios";
+import { useAuth } from "./AuthContext";
 import { InventoryContext } from "./useInventory";
 
-const STORAGE_KEY = "motostock_inventory_sync_v1";
-
-const initialBarangList = [
-  {
-    id: 1,
-    sku: "KMP-002",
-    nama: "Kampas Rem Depan Vario",
-    tipeMotor: "Matic",
-    supplier: "PT Astra Otoparts",
-    stokLayak: 5,
-    stokRusak: 0,
-    batasMin: 5,
-    satuan: "Set",
-  },
-  {
-    id: 2,
-    sku: "OLI-001",
-    nama: "Oli MPX2 0.8L",
-    tipeMotor: "Matic",
-    supplier: "PT AHM Oil",
-    stokLayak: 8,
-    stokRusak: 1,
-    batasMin: 5,
-    satuan: "Btl",
-  },
-  {
-    id: 3,
-    sku: "BSI-003",
-    nama: "Busi NGK",
-    tipeMotor: "Universal",
-    supplier: "PT NGK Busi Indonesia",
-    stokLayak: 12,
-    stokRusak: 2,
-    batasMin: 5,
-    satuan: "Set",
-  },
-  {
-    id: 4,
-    sku: "BSI-002",
-    nama: "Busi",
-    tipeMotor: "Universal",
-    supplier: "PT Denso Sales",
-    stokLayak: 10,
-    stokRusak: 0,
-    batasMin: 5,
-    satuan: "Set",
-  },
-  {
-    id: 5,
-    sku: "OLI-004",
-    nama: "Oli Gardan Gear Matic",
-    tipeMotor: "Matic",
-    supplier: "PT AHM Oil",
-    stokLayak: 10,
-    stokRusak: 3,
-    batasMin: 5,
-    satuan: "Btl",
-  },
-  {
-    id: 6,
-    sku: "RNT-001",
-    nama: "Rantai & Gear Set Sport",
-    tipeMotor: "Sport",
-    supplier: "PT Indoprima Gemilang",
-    stokLayak: 10,
-    stokRusak: 1,
-    batasMin: 5,
-    satuan: "Set",
-  },
-  {
-    id: 7,
-    sku: "KMP-005",
-    nama: "Kampas Rem Belakang Bebek",
-    tipeMotor: "Bebek",
-    supplier: "PT Astra Otoparts",
-    stokLayak: 10,
-    stokRusak: 4,
-    batasMin: 5,
-    satuan: "Set",
-  },
-  {
-    id: 8,
-    sku: "FLT-002",
-    nama: "Filter Udara Racing",
-    tipeMotor: "Sport",
-    supplier: "PT Sakura Filter",
-    stokLayak: 10,
-    stokRusak: 2,
-    batasMin: 5,
-    satuan: "Pcs",
-  },
-];
-
-const initialReturnHistory = [
-  {
-    id: 1,
-    kodeReturn: "RTN-20261130-01",
-    noReferensi: "TRX-IN-20261130-01",
-    sku: "KMP-002",
-    item: "Kampas Rem Depan Vario",
-    pihakTerkait: "PT Astra Otoparts",
-    qtyAngka: 1,
-    satuan: "Set",
-    qty: "1 Set",
-    kondisi: "Layak Jual",
-    tanggalIso: "2026-11-30",
-    tanggal: "30 Nov 2026",
-    catatan: "Retur barang layak",
-    status: "Berhasil",
-  },
-  {
-    id: 2,
-    kodeReturn: "RTN-20261130-02",
-    noReferensi: "TRX-IN-20261130-02",
-    sku: "OLI-001",
-    item: "Oli MPX2 0.8L",
-    pihakTerkait: "PT AHM Oil",
-    qtyAngka: 1,
-    satuan: "Btl",
-    qty: "1 Btl",
-    kondisi: "Rusak/Cacat",
-    tanggalIso: "2026-11-30",
-    tanggal: "30 Nov 2026",
-    catatan: "Kemasan penyok saat pengiriman",
-    status: "Diproses",
-  },
-];
-
-const formatTanggalIndo = (isoDate) => {
-  if (!isoDate) return "2 Des 2026";
-  const parts = isoDate.split("-");
-  if (parts.length !== 3) return isoDate;
-  const bulanMap = {
-    "01": "Jan",
-    "02": "Feb",
-    "03": "Mar",
-    "04": "Apr",
-    "05": "Mei",
-    "06": "Jun",
-    "07": "Jul",
-    "08": "Agu",
-    "09": "Sep",
-    10: "Okt",
-    11: "Nov",
-    12: "Des",
-  };
-  const tahun = parts[0];
-  const bulan = bulanMap[parts[1]] || parts[1];
-  const hari = String(Number(parts[2]) || parts[2]);
-  return `${hari} ${bulan} ${tahun}`;
+const formatTanggalIndo = (isoOrDate) => {
+  if (!isoOrDate) return "-";
+  const d = new Date(isoOrDate);
+  if (Number.isNaN(d.getTime())) return String(isoOrDate);
+  return d.toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 };
 
-function loadPersistedState() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      return {
-        barangList: initialBarangList,
-        returnHistory: initialReturnHistory,
-      };
+const mapProductToBarang = (p) => ({
+  id: p.product_id,
+  product_id: p.product_id,
+  sku: p.sku_code,
+  nama: p.product_name,
+  tipeMotor: p.vehicle_type || "Universal",
+  motorKompatibel: p.compatible_motor || "-",
+  category_id: p.category_id,
+  kategori: p.categories?.category_name || "-",
+  supplier_id: p.supplier_id,
+  supplier: p.suppliers?.supplier_name || "-",
+  leadTimeDays: p.suppliers?.lead_time_days ?? 3,
+  hargaBeli: Number(p.purchase_price || 0),
+  hargaJual: Number(p.selling_price || 0),
+  stokLayak: Number(p.current_stock ?? 0),
+  stokRusak: Number(p.damaged_stock ?? 0),
+  batasMin: Number(p.minimum_stock ?? 5),
+  satuan: p.unit || "Pcs",
+  movingAvgDaily: Number(p.moving_avg_daily || 0),
+  stockStatus: p.stock_status || "Aman",
+});
+
+const mapReturnsToHistory = (returnsList = []) => {
+  const rows = [];
+  for (const ret of returnsList) {
+    const details = Array.isArray(ret.return_details) ? ret.return_details : [];
+    const isoDate = ret.return_date
+      ? new Date(ret.return_date).toISOString().slice(0, 10)
+      : "";
+
+    for (const det of details) {
+      const isGood = det.item_condition === "good";
+      const satuan = det.products?.unit || "Pcs";
+      rows.push({
+        id: `${ret.return_id}-${det.return_detail_id}`,
+        return_id: ret.return_id,
+        kodeReturn: ret.return_number,
+        noReferensi:
+          ret.transactions?.invoice_number || `TRX-${ret.transaction_id}`,
+        sku: det.products?.sku_code || "-",
+        item: det.products?.product_name || "-",
+        pihakTerkait: ret.users?.full_name || "Pelanggan",
+        qtyAngka: det.quantity_returned,
+        satuan,
+        qty: `${det.quantity_returned} ${satuan}`,
+        kondisi: isGood ? "Layak Jual" : "Rusak/Cacat",
+        tanggalIso: isoDate,
+        tanggal: formatTanggalIndo(ret.return_date),
+        catatan: ret.return_reason || "-",
+        status: isGood ? "Berhasil" : "Diproses",
+      });
     }
-    const parsed = JSON.parse(raw);
-    return {
-      barangList:
-        Array.isArray(parsed.barangList) && parsed.barangList.length > 0
-          ? parsed.barangList
-          : initialBarangList,
-      returnHistory: Array.isArray(parsed.returnHistory)
-        ? parsed.returnHistory
-        : initialReturnHistory,
-    };
-  } catch {
-    return {
-      barangList: initialBarangList,
-      returnHistory: initialReturnHistory,
-    };
   }
-}
+  return rows;
+};
 
 export function InventoryProvider({ children }) {
-  const initialData = useMemo(() => loadPersistedState(), []);
-  const [barangList, setBarangList] = useState(initialData.barangList);
-  const [returnHistory, setReturnHistory] = useState(initialData.returnHistory);
+  const { token } = useAuth();
+  const [barangList, setBarangList] = useState([]);
+  const [returnHistory, setReturnHistory] = useState([]);
+  const [transactionsList, setTransactionsList] = useState([]);
+  const [summaryData, setSummaryData] = useState({
+    cards: {
+      barang_masuk_30d: 0,
+      total_restock_trx: 0,
+      barang_keluar_30d: 0,
+      total_return_count: 0,
+    },
+    weekly_trend: [],
+  });
+  const [loading, setLoading] = useState(false);
+
+  const refreshInventory = useCallback(async () => {
+    if (!token) {
+      setBarangList([]);
+      setReturnHistory([]);
+      setTransactionsList([]);
+      setSummaryData({
+        cards: {
+          barang_masuk_30d: 0,
+          total_restock_trx: 0,
+          barang_keluar_30d: 0,
+          total_return_count: 0,
+        },
+        weekly_trend: [],
+      });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const [prodRes, retRes, trxRes, sumRes] = await Promise.all([
+        api.get("/products"),
+        api.get("/returns"),
+        api.get("/transactions").catch(() => ({ data: { data: [] } })),
+        api.get("/dashboard/summary").catch(() => ({ data: { data: null } })),
+      ]);
+
+      setBarangList((prodRes.data?.data || []).map(mapProductToBarang));
+      setReturnHistory(mapReturnsToHistory(retRes.data?.data || []));
+      setTransactionsList(trxRes.data?.data || []);
+      if (sumRes.data?.data) {
+        setSummaryData(sumRes.data.data);
+      }
+    } catch (error) {
+      toast.error(
+        error.response?.data?.message || "Gagal memuat data inventori dari server.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({ barangList, returnHistory }),
-      );
-    } catch {
-      // Abaikan jika storage penuh atau diblokir
-    }
-  }, [barangList, returnHistory]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    refreshInventory();
+  }, [refreshInventory]);
 
-  const updateBarang = (updatedItem) => {
-    setBarangList((prev) =>
-      prev.map((row) =>
-        row.id === updatedItem.id
-          ? {
-              ...row,
-              nama: updatedItem.nama.trim() || row.nama,
-              tipeMotor: updatedItem.tipeMotor,
-              supplier: updatedItem.supplier.trim() || row.supplier,
-              stokLayak: Math.max(0, Number(updatedItem.stokLayak) || 0),
-              stokRusak: Math.max(0, Number(updatedItem.stokRusak) || 0),
-              batasMin: Math.max(0, Number(updatedItem.batasMin) || 0),
-            }
-          : row,
-      ),
-    );
+  const updateBarang = async (updatedItem) => {
+    try {
+      await api.put(`/products/${updatedItem.id}`, {
+        product_name: updatedItem.nama?.trim(),
+        vehicle_type: updatedItem.tipeMotor,
+        current_stock: Math.max(0, Number(updatedItem.stokLayak) || 0),
+        damaged_stock: Math.max(0, Number(updatedItem.stokRusak) || 0),
+        minimum_stock: Math.max(0, Number(updatedItem.batasMin) || 0),
+      });
+      await refreshInventory();
+      toast.success("Data barang berhasil diperbarui.");
+    } catch (error) {
+      toast.error(
+        error.response?.data?.message || "Gagal memperbarui data barang.",
+      );
+    }
   };
 
-  const prosesReturnBarang = ({
+  const prosesReturnBarang = async ({
     noReferensi,
-    pihakTerkait,
-    tanggal,
     sku,
     kondisiBarang,
     jumlahReturn,
@@ -227,41 +162,46 @@ export function InventoryProvider({ children }) {
     const targetBarang = barangList.find((item) => item.sku === sku);
     if (!targetBarang || qtyAngka <= 0) return null;
 
-    const isLayak = kondisiBarang === "Layak Jual";
-    const tanggalIso = tanggal || "2026-12-02";
-    const nextSeq = String(returnHistory.length + 1).padStart(2, "0");
-    const kodeBaru = `RTN-${tanggalIso.replaceAll("-", "")}-${nextSeq}`;
-
-    setBarangList((prev) =>
-      prev.map((item) => {
-        if (item.sku !== targetBarang.sku) return item;
-        return {
-          ...item,
-          stokLayak: isLayak ? item.stokLayak + qtyAngka : item.stokLayak,
-          stokRusak: !isLayak ? item.stokRusak + qtyAngka : item.stokRusak,
-        };
-      }),
+    const refClean = (noReferensi || "").trim();
+    const matchedTrx = transactionsList.find(
+      (t) =>
+        t.invoice_number?.toLowerCase() === refClean.toLowerCase() ||
+        String(t.transaction_id) === refClean,
     );
 
-    const itemBaru = {
-      id: Date.now(),
-      kodeReturn: kodeBaru,
-      noReferensi: noReferensi.trim() || "-",
-      sku: targetBarang.sku,
-      item: targetBarang.nama,
-      pihakTerkait: pihakTerkait.trim() || targetBarang.supplier,
-      qtyAngka,
-      satuan: targetBarang.satuan,
-      qty: `${qtyAngka} ${targetBarang.satuan}`,
-      kondisi: isLayak ? "Layak Jual" : "Rusak/Cacat",
-      tanggalIso,
-      tanggal: formatTanggalIndo(tanggalIso),
-      catatan: catatan.trim() || "Pengembalian barang",
-      status: isLayak ? "Berhasil" : "Diproses",
-    };
+    const transactionId =
+      matchedTrx?.transaction_id || transactionsList[0]?.transaction_id;
 
-    setReturnHistory((prev) => [itemBaru, ...prev]);
-    return itemBaru;
+    if (!transactionId) {
+      toast.error(
+        "Belum ada transaksi penjualan di database untuk dijadikan referensi retur.",
+      );
+      return null;
+    }
+
+    const isLayak = kondisiBarang === "Layak Jual";
+
+    try {
+      const res = await api.post("/returns", {
+        transaction_id: transactionId,
+        return_reason: catatan?.trim() || "Pengembalian barang",
+        items: [
+          {
+            product_id: targetBarang.product_id,
+            quantity_returned: qtyAngka,
+            item_condition: isLayak ? "good" : "damaged",
+          },
+        ],
+      });
+
+      await refreshInventory();
+      return res.data?.data || true;
+    } catch (error) {
+      toast.error(
+        error.response?.data?.message || "Gagal memproses retur barang.",
+      );
+      return null;
+    }
   };
 
   const metrics = useMemo(() => {
@@ -285,6 +225,7 @@ export function InventoryProvider({ children }) {
       (sum, row) => sum + (Number(row.qtyAngka) || 0),
       0,
     );
+    const cards = summaryData?.cards || {};
 
     return {
       totalSku,
@@ -296,15 +237,22 @@ export function InventoryProvider({ children }) {
       totalReturnTransaksi: returnHistory.length,
       totalReturnUnit,
       stokKritisItems: [...kritisList, ...menipisList],
+      barangMasuk30d: Number(cards.barang_masuk_30d || 0),
+      totalRestockTrx: Number(cards.total_restock_trx || 0),
+      barangKeluar30d: Number(cards.barang_keluar_30d || 0),
+      totalReturnCount: Number(cards.total_return_count ?? returnHistory.length),
     };
-  }, [barangList, returnHistory]);
+  }, [barangList, returnHistory, summaryData]);
 
   return (
     <InventoryContext.Provider
       value={{
         barangList,
         returnHistory,
+        weeklyTrend: summaryData?.weekly_trend || [],
+        loading,
         metrics,
+        refreshInventory,
         updateBarang,
         prosesReturnBarang,
       }}

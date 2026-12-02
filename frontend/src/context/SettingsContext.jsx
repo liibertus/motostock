@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import api from "../api/axios";
+import { useAuth } from "./AuthContext";
 import {
   ACCENT_COLOR_MAP,
   DEFAULT_SETTINGS,
@@ -17,6 +19,7 @@ function readSavedSettings() {
 }
 
 export function SettingsProvider({ children }) {
+  const { token } = useAuth();
   const [settings, setSettings] = useState(readSavedSettings);
   const [savedSnapshot, setSavedSnapshot] = useState(() =>
     JSON.stringify(readSavedSettings()),
@@ -45,12 +48,39 @@ export function SettingsProvider({ children }) {
     }
   }, [settings]);
 
+  // Sinkronkan pengaturan & logo dari backend
+  useEffect(() => {
+    const loadFromServer = async () => {
+      try {
+        if (token) {
+          const res = await api.get("/settings");
+          if (res.data?.data) {
+            const merged = { ...DEFAULT_SETTINGS, ...res.data.data };
+            setSettings(merged);
+            setSavedSnapshot(JSON.stringify(merged));
+          }
+        } else {
+          const res = await api.get("/settings/branding");
+          if (res.data?.data?.logoUrl !== undefined) {
+            setSettings((prev) => ({
+              ...prev,
+              logoUrl: res.data.data.logoUrl || "",
+            }));
+          }
+        }
+      } catch {
+        // Gunakan fallback localStorage jika server belum merespons
+      }
+    };
+    loadFromServer();
+  }, [token]);
+
   const updateSetting = useCallback((key, value) => {
     setSettings((prev) => ({ ...prev, [key]: value }));
   }, []);
 
   const saveSettings = useCallback(
-    (nextSettings) => {
+    async (nextSettings) => {
       const target = nextSettings
         ? { ...DEFAULT_SETTINGS, ...nextSettings }
         : settings;
@@ -59,24 +89,43 @@ export function SettingsProvider({ children }) {
       setSavedSnapshot(serialized);
       try {
         localStorage.setItem(SETTINGS_STORAGE_KEY, serialized);
+      } catch {
+        // Abaikan jika storage penuh
+      }
+
+      if (!token) return true;
+      try {
+        const res = await api.put("/settings", target);
+        if (res.data?.data) {
+          const synced = { ...DEFAULT_SETTINGS, ...res.data.data };
+          setSettings(synced);
+          setSavedSnapshot(JSON.stringify(synced));
+        }
         return true;
       } catch {
         return false;
       }
     },
-    [settings],
+    [settings, token],
   );
 
-  const resetSettings = useCallback(() => {
+  const resetSettings = useCallback(async () => {
     setSettings(DEFAULT_SETTINGS);
     const serialized = JSON.stringify(DEFAULT_SETTINGS);
     setSavedSnapshot(serialized);
     try {
       localStorage.setItem(SETTINGS_STORAGE_KEY, serialized);
     } catch {
-      // Abaikan jika storage penuh atau diblokir
+      // Abaikan jika storage penuh
     }
-  }, []);
+    if (token) {
+      try {
+        await api.put("/settings", DEFAULT_SETTINGS);
+      } catch {
+        // Abaikan error jaringan
+      }
+    }
+  }, [token]);
 
   const hasUnsavedChanges = useMemo(
     () => JSON.stringify(settings) !== savedSnapshot,

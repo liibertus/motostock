@@ -5,11 +5,13 @@ import { toast } from "sonner";
 import logoMotoStock from "../assets/logo-motostock.jpg";
 import usePageTitle from "../utils/usePageTitle";
 import { useAuth } from "../context/AuthContext";
+import { useSettings } from "../context/useSettings";
 
 export default function Register() {
   usePageTitle("Register");
   const navigate = useNavigate();
   const { register } = useAuth();
+  const { settings } = useSettings();
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -186,7 +188,7 @@ export default function Register() {
 
         <div className="relative z-10 flex flex-col items-center text-center max-w-md">
           <img
-            src={logoMotoStock}
+            src={settings.logoUrl || logoMotoStock}
             alt="MotoStock Logo"
             className="w-60 xl:w-72 aspect-square object-cover rounded-3xl shadow-2xl ring-1 ring-white/10 mb-5"
           />

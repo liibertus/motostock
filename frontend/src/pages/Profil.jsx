@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import defaultMotoLogo from "../assets/logo-motostock.jpg";
 import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
+import { useSettings } from "../context/useSettings";
 
 const ROLE_OPTIONS = [
   { value: "admin", label: "Admin Utama" },
@@ -34,6 +35,7 @@ const formatActivityTime = (isoString) => {
 
 export default function Profil() {
   const { user, updateUser } = useAuth();
+  const { settings } = useSettings();
   const [isSaving, setIsSaving] = useState(false);
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
   const [showPasswordBox, setShowPasswordBox] = useState(false);
@@ -182,7 +184,7 @@ export default function Profil() {
             <div className="relative z-10 px-5 -mt-12 flex flex-col items-center text-center">
               <div className="w-24 h-24 rounded-full bg-[#04132B] p-1 ring-4 ring-white shadow-md overflow-hidden">
                 <img
-                  src={defaultMotoLogo}
+                  src={settings.logoUrl || defaultMotoLogo}
                   alt={profile.fullName}
                   className="w-full h-full rounded-full object-cover"
                 />

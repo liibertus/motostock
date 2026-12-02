@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import {
   Palette,
   Globe,
@@ -18,6 +18,14 @@ const ACCENT_OPTIONS = Object.entries(ACCENT_COLOR_MAP).map(
     swatch: config.primary,
   }),
 );
+
+function getSystemLanguageLabel() {
+  const lang = navigator.language || navigator.userLanguage || "id-ID";
+  const lower = lang.toLowerCase();
+  if (lower.startsWith("id")) return `Indonesia (${lang})`;
+  if (lower.startsWith("en")) return `English (${lang})`;
+  return lang;
+}
 
 function ToggleSwitch({ checked, onChange, label }) {
   return (
@@ -50,6 +58,7 @@ export default function Pengaturan() {
     resetSettings,
   } = useSettings();
   const fileInputRef = useRef(null);
+  const systemLanguageLabel = useMemo(() => getSystemLanguageLabel(), []);
 
   const handleLogoChange = (e) => {
     const file = e.target.files?.[0];
@@ -75,18 +84,18 @@ export default function Pengaturan() {
     reader.readAsDataURL(file);
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
-    const ok = saveSettings(settings);
+    const ok = await saveSettings(settings);
     if (ok) {
-      toast.success("Pengaturan berhasil disimpan.");
+      toast.success("Pengaturan berhasil disimpan ke database.");
     } else {
       toast.error("Gagal menyimpan pengaturan.");
     }
   };
 
-  const handleReset = () => {
-    resetSettings();
+  const handleReset = async () => {
+    await resetSettings();
     toast.success("Pengaturan dikembalikan ke bawaan.");
   };
 
@@ -185,28 +194,20 @@ export default function Pengaturan() {
               Bahasa & Format
             </h2>
             <p className="text-xs text-slate-500">
-              Bahasa antarmuka serta format tanggal dan waktu
+              Bahasa sistem mengikuti perangkat Anda serta format tanggal dan
+              waktu
             </p>
           </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
-            <label
-              htmlFor="language-select"
-              className="block text-xs font-bold text-[#04132B] mb-1.5"
-            >
-              Bahasa Sistem
-            </label>
-            <select
-              id="language-select"
-              value={settings.language}
-              onChange={(e) => updateSetting("language", e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-[#04132B] focus:outline-none focus:border-[#FF7A1A] cursor-pointer"
-            >
-              <option value="Indonesia">Indonesia</option>
-              <option value="English">English</option>
-            </select>
+            <span className="block text-xs font-bold text-[#04132B] mb-1.5">
+              Bahasa Sistem (Perangkat)
+            </span>
+            <div className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs sm:text-sm font-semibold text-[#04132B]">
+              {systemLanguageLabel}
+            </div>
           </div>
 
           <div>
@@ -259,7 +260,7 @@ export default function Pengaturan() {
                 Identitas & Penyimpanan
               </h2>
               <p className="text-xs text-slate-500">
-                Logo sistem dan simpan preferensi ke perangkat
+                Ganti logo aplikasi di seluruh halaman dan simpan ke database
               </p>
             </div>
           </div>

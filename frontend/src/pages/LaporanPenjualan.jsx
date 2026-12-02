@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ResponsiveContainer,
   BarChart,
@@ -8,101 +8,24 @@ import {
   CartesianGrid,
   Tooltip,
 } from "recharts";
-import { Disc, Droplets, Gauge, Search, Eye, X } from "lucide-react";
+import {
+  Disc,
+  Droplets,
+  Gauge,
+  Search,
+  Eye,
+  X,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 import { toast } from "sonner";
+import api from "../api/axios";
+import { useInventory } from "../context/useInventory";
+import { formatTanggalWib } from "../utils/dateWib";
 
-const trenPenjualanData = [
-  { periode: "Minggu 1", utama: 230000, tambahan: 145000 },
-  { periode: "Minggu 2", utama: 280000, tambahan: 248000 },
-  { periode: "Minggu 3", utama: 230000, tambahan: 350000 },
-  { periode: "Minggu 4", utama: 325000, tambahan: 132000 },
-];
-
-const pelangganTeraktifList = [
-  {
-    id: "pel-1",
-    nama: "Bengkel Maju Jaya",
-    ringkasan: "Total Rp 45.280.000",
-    icon: Disc,
-  },
-  {
-    id: "pel-2",
-    nama: "Counter Utama",
-    ringkasan: "Total Rp 11.440.000",
-    icon: Droplets,
-  },
-  {
-    id: "pel-3",
-    nama: "Mitra Motor",
-    ringkasan: "Total Rp 7.600.000",
-    icon: Gauge,
-  },
-];
-
-const kategoriOptions = ["Semua Kategori", "Matic", "Bebek", "Sport"];
-
-const initialRiwayatPenjualan = [
-  {
-    id: 1,
-    noFaktur: "100000023",
-    tanggal: "01/11/2026",
-    pelanggan: "Bengkel Maju Jaya",
-    kategori: "Matic",
-    totalItem: 38,
-    totalNominal: "Rp 45.280.000",
-    status: "Lunas",
-    items: [
-      {
-        kode: "KMP-002",
-        nama: "Kampas Rem Depan Vario",
-        qty: "20 Set",
-        subtotal: "Rp 24.000.000",
-      },
-      {
-        kode: "OLI-001",
-        nama: "Oli MPX2 0.8L",
-        qty: "18 Btl",
-        subtotal: "Rp 21.280.000",
-      },
-    ],
-  },
-  {
-    id: 2,
-    noFaktur: "100000024",
-    tanggal: "09/11/2026",
-    pelanggan: "Counter Utama",
-    kategori: "Bebek",
-    totalItem: 16,
-    totalNominal: "Rp 11.440.000",
-    status: "Lunas",
-    items: [
-      {
-        kode: "BSI-003",
-        nama: "Busi NGK Supra",
-        qty: "16 Set",
-        subtotal: "Rp 11.440.000",
-      },
-    ],
-  },
-  {
-    id: 3,
-    noFaktur: "100000025",
-    tanggal: "18/11/2026",
-    pelanggan: "Mitra Motor",
-    kategori: "Sport",
-    totalItem: 10,
-    totalNominal: "Rp 7.600.000",
-    status: "Tempo",
-    items: [
-      {
-        kode: "RNT-001",
-        nama: "Rantai & Gear Set Sport",
-        qty: "10 Set",
-        subtotal: "Rp 7.600.000",
-      },
-    ],
-  },
-];
+const ITEMS_PER_PAGE = 10;
+const formatRupiah = (val) =>
+  `Rp ${Math.round(Number(val || 0)).toLocaleString("id-ID")}`;
 
 const getStatusBadgeStyle = (status) => {
   if (status === "Lunas") {
@@ -112,14 +35,98 @@ const getStatusBadgeStyle = (status) => {
 };
 
 export default function LaporanPenjualan() {
-  const [periodeRange, setPeriodeRange] = useState("01/11/2026 - 30/11/2026");
+  const { barangList } = useInventory();
+  const [transactions, setTransactions] = useState([]);
   const [selectedKategori, setSelectedKategori] = useState("Semua Kategori");
   const [searchQuery, setSearchQuery] = useState("");
   const [detailFaktur, setDetailFaktur] = useState(null);
+  const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    const loadTransactions = async () => {
+      try {
+        const res = await api.get("/transactions");
+        setTransactions(res.data?.data || []);
+      } catch (error) {
+        toast.error(
+          error.response?.data?.message || "Gagal memuat laporan penjualan.",
+        );
+      }
+    };
+    loadTransactions();
+  }, []);
+
+  useEffect(() => {
+    if (!detailFaktur) return;
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") setDetailFaktur(null);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [detailFaktur]);
+
+  const productMetaBySku = useMemo(() => {
+    const map = {};
+    for (const b of barangList) {
+      map[b.sku] = {
+        tipeMotor: b.tipeMotor || "Universal",
+        hargaBeli: Number(b.hargaBeli || 0),
+      };
+    }
+    return map;
+  }, [barangList]);
+
+  const kategoriOptions = useMemo(() => {
+    const tipes = Array.from(
+      new Set(barangList.map((b) => b.tipeMotor).filter(Boolean)),
+    );
+    return ["Semua Kategori", ...tipes];
+  }, [barangList]);
+
+  const riwayatRows = useMemo(() => {
+    return transactions.map((t) => {
+      const details = t.transaction_details || [];
+      const totalItem = details.reduce(
+        (s, d) => s + Number(d.quantity || 0),
+        0,
+      );
+      const nominalAngka = Number(t.total_amount || 0);
+      const firstSku = details[0]?.products?.sku_code;
+      const kategoriUtama = productMetaBySku[firstSku]?.tipeMotor || "Universal";
+
+      let marginEst = 0;
+      for (const d of details) {
+        const modal = productMetaBySku[d.products?.sku_code]?.hargaBeli || 0;
+        const jual = Number(d.unit_price_at_sale || 0);
+        marginEst += Math.max(0, jual - modal) * Number(d.quantity || 0);
+      }
+
+      return {
+        id: t.transaction_id,
+        rawDate: t.transaction_date,
+        noFaktur: t.invoice_number,
+        tanggal: formatTanggalWib(t.transaction_date),
+        pelanggan: t.customers?.customer_name || "Pelanggan Umum",
+        petugas: t.users?.full_name || t.users?.username || "-",
+        kategori: kategoriUtama,
+        totalItem,
+        nominalAngka,
+        marginEst,
+        totalNominal: formatRupiah(nominalAngka),
+        status: t.status === "completed" ? "Lunas" : "Tempo",
+        items: details.map((d) => ({
+          kode: d.products?.sku_code || "-",
+          nama: d.products?.product_name || "-",
+          qty: `${d.quantity} ${d.products?.unit || "Unit"}`,
+          subtotal: formatRupiah(d.subtotal),
+        })),
+      };
+    });
+  }, [transactions, productMetaBySku]);
 
   const filteredRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return initialRiwayatPenjualan.filter((row) => {
+    return riwayatRows.filter((row) => {
       const matchKategori =
         selectedKategori === "Semua Kategori" ||
         row.kategori.toLowerCase() === selectedKategori.toLowerCase();
@@ -132,12 +139,76 @@ export default function LaporanPenjualan() {
         row.status.toLowerCase().includes(q);
       return matchKategori && matchSearch;
     });
-  }, [selectedKategori, searchQuery]);
+  }, [riwayatRows, selectedKategori, searchQuery]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredRows.length / ITEMS_PER_PAGE),
+  );
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedRows = useMemo(() => {
+    const start = (safePage - 1) * ITEMS_PER_PAGE;
+    return filteredRows.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredRows, safePage]);
+
+  const summary = useMemo(() => {
+    const totalOmzet = filteredRows.reduce((s, r) => s + r.nominalAngka, 0);
+    const totalVolume = filteredRows.reduce((s, r) => s + r.totalItem, 0);
+    const avgPenjualan =
+      filteredRows.length > 0 ? totalOmzet / filteredRows.length : 0;
+    const totalMargin = filteredRows.reduce((s, r) => s + r.marginEst, 0);
+    return {
+      totalOmzet,
+      totalVolume,
+      avgPenjualan,
+      totalMargin,
+    };
+  }, [filteredRows]);
+
+  const trenPenjualanData = useMemo(() => {
+    const now = new Date();
+    return [0, 1, 2, 3].map((idx) => {
+      const end = new Date(now);
+      end.setDate(now.getDate() - (3 - idx) * 7);
+      const start = new Date(now);
+      start.setDate(now.getDate() - (4 - idx) * 7);
+
+      const inRange = filteredRows.filter((r) => {
+        const d = new Date(r.rawDate);
+        return d >= start && d <= end;
+      });
+      const utama = inRange.reduce((s, r) => s + r.nominalAngka, 0);
+      const tambahan = inRange.reduce((s, r) => s + r.marginEst, 0);
+
+      return {
+        periode: `Minggu ${idx + 1}`,
+        utama,
+        tambahan,
+      };
+    });
+  }, [filteredRows]);
+
+  const pelangganTeraktifList = useMemo(() => {
+    const map = {};
+    for (const row of filteredRows) {
+      map[row.pelanggan] = (map[row.pelanggan] || 0) + row.nominalAngka;
+    }
+    const icons = [Disc, Droplets, Gauge];
+    return Object.entries(map)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([nama, total], idx) => ({
+        id: nama,
+        nama,
+        ringkasan: `Total ${formatRupiah(total)}`,
+        icon: icons[idx % icons.length],
+      }));
+  }, [filteredRows]);
 
   const handleEksporLaporan = () => {
     const headers = [
       "No. Faktur",
-      "Tanggal",
+      "Tanggal (WIB)",
       "Pelanggan / Tujuan",
       "Total Item",
       "Total Nominal",
@@ -174,19 +245,14 @@ export default function LaporanPenjualan() {
       {/* Baris Filter & Tombol Ekspor */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
-          <input
-            type="text"
-            value={periodeRange}
-            onChange={(e) => setPeriodeRange(e.target.value)}
-            aria-label="Rentang Tanggal"
-            className="w-44 sm:w-48 px-3.5 py-1.5 rounded-full bg-white border border-slate-300 text-xs font-semibold text-[#04132B] shadow-2xs focus:outline-none focus:border-[#FF7A1A]"
-          />
-
           <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#04132B]">
             <span>Kategori</span>
             <select
               value={selectedKategori}
-              onChange={(e) => setSelectedKategori(e.target.value)}
+              onChange={(e) => {
+                setSelectedKategori(e.target.value);
+                setCurrentPage(1);
+              }}
               aria-label="Filter Kategori"
               className="px-3.5 py-1.5 rounded-full bg-white border border-slate-300 text-xs font-semibold text-[#04132B] shadow-2xs focus:outline-none focus:border-[#FF7A1A] cursor-pointer"
             >
@@ -203,7 +269,10 @@ export default function LaporanPenjualan() {
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setCurrentPage(1);
+              }}
               placeholder="Cari faktur / pelanggan..."
               aria-label="Cari no faktur atau pelanggan"
               className="w-full pl-9 pr-4 py-1.5 rounded-full bg-white border border-slate-300 text-xs text-slate-700 placeholder-slate-400 shadow-2xs focus:outline-none focus:border-[#FF7A1A]"
@@ -227,9 +296,11 @@ export default function LaporanPenjualan() {
             Total Omzet Penjualan
           </p>
           <p className="text-2xl sm:text-3xl font-extrabold tracking-tight my-1.5">
-            Rp 64.320.000
+            {formatRupiah(summary.totalOmzet)}
           </p>
-          <p className="text-xs text-slate-300">54 transaksi</p>
+          <p className="text-xs text-slate-300">
+            {filteredRows.length} transaksi
+          </p>
         </div>
 
         <div className="bg-[#FF7A1A] text-white rounded-2xl p-5 shadow-sm flex flex-col justify-between min-h-[124px]">
@@ -237,7 +308,7 @@ export default function LaporanPenjualan() {
             Volume Penjualan
           </p>
           <p className="text-2xl sm:text-3xl font-extrabold tracking-tight my-1.5">
-            985 Unit
+            {summary.totalVolume.toLocaleString("id-ID")} Unit
           </p>
           <p className="text-xs text-white/90">Suku cadang keluar</p>
         </div>
@@ -247,7 +318,7 @@ export default function LaporanPenjualan() {
             Rata-rata Penjualan
           </p>
           <p className="text-2xl sm:text-3xl font-extrabold tracking-tight my-1.5">
-            Rp 1.191.100
+            {formatRupiah(summary.avgPenjualan)}
           </p>
           <p className="text-xs text-slate-700">per transaksi</p>
         </div>
@@ -257,17 +328,17 @@ export default function LaporanPenjualan() {
             Margin Kotor (Est.)
           </p>
           <p className="text-2xl sm:text-3xl font-extrabold tracking-tight my-1.5">
-            Rp 18.250.000
+            {formatRupiah(summary.totalMargin)}
           </p>
-          <p className="text-xs text-slate-600">30 hari terakhir</p>
+          <p className="text-xs text-slate-600">Selisih jual & modal</p>
         </div>
       </div>
 
-      {/* Baris 2: Grafik Tren Omzet Penjualan + Pelanggan Teraktif */}
+      {/* Baris 2: Grafik & Pelanggan Teraktif */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         <div className="xl:col-span-8 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70">
           <h2 className="text-sm sm:text-base font-bold text-[#04132B] mb-3">
-            Tren Omzet Penjualan
+            Tren Omzet & Margin Penjualan (30 Hari Terakhir)
           </h2>
 
           <div className="h-56 w-full">
@@ -289,19 +360,15 @@ export default function LaporanPenjualan() {
                   tickLine={false}
                 />
                 <YAxis
-                  domain={[0, 400000]}
-                  ticks={[0, 100000, 200000, 300000, 400000]}
                   tickFormatter={(val) =>
-                    val === 0 ? "0" : val.toLocaleString("id-ID")
+                    val === 0 ? "0" : Number(val).toLocaleString("id-ID")
                   }
                   tick={{ fill: "#04132B", fontSize: 11, fontWeight: 600 }}
                   axisLine={{ stroke: "#CBD5E1" }}
                   tickLine={false}
                 />
                 <Tooltip
-                  formatter={(value) =>
-                    `Rp ${Number(value).toLocaleString("id-ID")}`
-                  }
+                  formatter={(value) => formatRupiah(value)}
                   contentStyle={{
                     borderRadius: "12px",
                     border: "1px solid #E2E8F0",
@@ -310,14 +377,14 @@ export default function LaporanPenjualan() {
                 />
                 <Bar
                   dataKey="utama"
-                  name="Penjualan Utama"
+                  name="Omzet Penjualan"
                   fill="#04132B"
                   barSize={18}
                   radius={[4, 4, 0, 0]}
                 />
                 <Bar
                   dataKey="tambahan"
-                  name="Penjualan Tambahan"
+                  name="Estimasi Margin"
                   fill="#FF7A1A"
                   barSize={18}
                   radius={[4, 4, 0, 0]}
@@ -333,24 +400,28 @@ export default function LaporanPenjualan() {
           </h2>
 
           <div className="space-y-3.5 my-auto">
-            {pelangganTeraktifList.map((pel) => {
-              const IconComponent = pel.icon;
-              return (
-                <div key={pel.id} className="flex items-center gap-3.5 py-1">
-                  <div className="w-11 h-11 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-                    <IconComponent className="w-5 h-5" />
+            {pelangganTeraktifList.length === 0 ? (
+              <p className="text-xs text-slate-400">Belum ada data penjualan.</p>
+            ) : (
+              pelangganTeraktifList.map((pel) => {
+                const IconComponent = pel.icon;
+                return (
+                  <div key={pel.id} className="flex items-center gap-3.5 py-1">
+                    <div className="w-11 h-11 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                      <IconComponent className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold text-[#04132B] leading-tight">
+                        {pel.nama}
+                      </p>
+                      <p className="text-xs font-semibold text-slate-600 mt-0.5">
+                        {pel.ringkasan}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-sm font-bold text-[#04132B] leading-tight">
-                      {pel.nama}
-                    </p>
-                    <p className="text-xs font-semibold text-slate-600 mt-0.5">
-                      {pel.ringkasan}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
         </div>
       </div>
@@ -362,8 +433,7 @@ export default function LaporanPenjualan() {
             Riwayat Faktur Penjualan
           </h2>
           <span className="text-xs text-slate-500">
-            Menampilkan {filteredRows.length} dari{" "}
-            {initialRiwayatPenjualan.length} faktur
+            Menampilkan {paginatedRows.length} dari {filteredRows.length} faktur
           </span>
         </div>
 
@@ -372,7 +442,7 @@ export default function LaporanPenjualan() {
             <thead>
               <tr className="bg-slate-50/90 border-b border-slate-200/70 text-[11px] font-bold uppercase tracking-wider text-slate-600">
                 <th className="py-3 px-4">No. Faktur</th>
-                <th className="py-3 px-4 text-center">Tanggal</th>
+                <th className="py-3 px-4 text-center">Tanggal (WIB)</th>
                 <th className="py-3 px-4">Pelanggan / Tujuan</th>
                 <th className="py-3 px-4 text-center">Total Item</th>
                 <th className="py-3 px-4 text-right">Total Nominal</th>
@@ -381,7 +451,7 @@ export default function LaporanPenjualan() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs sm:text-sm text-slate-700">
-              {filteredRows.length === 0 ? (
+              {paginatedRows.length === 0 ? (
                 <tr>
                   <td
                     colSpan={7}
@@ -391,14 +461,14 @@ export default function LaporanPenjualan() {
                   </td>
                 </tr>
               ) : (
-                filteredRows.map((row) => (
+                paginatedRows.map((row) => (
                   <tr
                     key={row.id}
                     className="hover:bg-slate-50/90 transition-colors"
                   >
                     <td className="py-3 px-4 whitespace-nowrap">
                       <span className="inline-block px-2.5 py-0.5 rounded-md bg-slate-100 text-xs font-bold text-[#04132B]">
-                        #{row.noFaktur}
+                        {row.noFaktur}
                       </span>
                     </td>
                     <td className="py-3 px-4 text-center text-slate-600 whitespace-nowrap">
@@ -408,7 +478,7 @@ export default function LaporanPenjualan() {
                       {row.pelanggan}
                     </td>
                     <td className="py-3 px-4 text-center font-bold text-[#04132B] whitespace-nowrap">
-                      {row.totalItem} Item
+                      {row.totalItem} Unit
                     </td>
                     <td className="py-3 px-4 text-right font-bold text-[#04132B] whitespace-nowrap">
                       {row.totalNominal}
@@ -438,19 +508,57 @@ export default function LaporanPenjualan() {
             </tbody>
           </table>
         </div>
+
+        {totalPages > 1 && (
+          <div className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600">
+            <span>
+              Halaman <strong className="text-[#04132B]">{safePage}</strong>{" "}
+              dari <strong className="text-[#04132B]">{totalPages}</strong>
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer font-semibold"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                <span>Sebelumnya</span>
+              </button>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() =>
+                  setCurrentPage((p) => Math.min(totalPages, p + 1))
+                }
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer font-semibold"
+              >
+                <span>Berikutnya</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Modal Detail Faktur Penjualan */}
       {detailFaktur && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
-          <div className="bg-white rounded-2xl w-full max-w-md p-5 shadow-xl border border-slate-200">
+        <div
+          onClick={() => setDetailFaktur(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl w-full max-w-md p-5 shadow-xl border border-slate-200"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
                 <h3 className="text-base font-bold text-[#04132B]">
-                  Detail Faktur #{detailFaktur.noFaktur}
+                  Detail Faktur {detailFaktur.noFaktur}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  {detailFaktur.pelanggan} • {detailFaktur.tanggal}
+                  {detailFaktur.pelanggan} • {detailFaktur.tanggal} • Petugas:{" "}
+                  {detailFaktur.petugas}
                 </p>
               </div>
               <button
@@ -464,9 +572,9 @@ export default function LaporanPenjualan() {
             </div>
 
             <div className="mt-4 space-y-2.5 text-xs sm:text-sm">
-              {detailFaktur.items.map((item) => (
+              {detailFaktur.items.map((item, idx) => (
                 <div
-                  key={item.kode}
+                  key={`${item.kode}-${idx}`}
                   className="flex items-center justify-between bg-slate-50 rounded-xl px-3.5 py-2.5 border border-slate-100"
                 >
                   <div>

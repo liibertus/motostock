@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 import { useAuth } from "../../context/AuthContext";
+import { useSettings } from "../../context/useSettings";
 import { useState } from "react";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import {
@@ -22,22 +23,24 @@ import {
 import logoMotoStock from "../../assets/logo-motostock.jpg";
 
 const navLinkClass = ({ isActive }) =>
-  `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition duration-200 ${
+  `flex items-center gap-3 px-3.5 py-2 rounded-xl text-sm font-medium transition duration-200 ${
     isActive
       ? "bg-slate-600/75 text-white shadow-sm"
       : "text-slate-200 hover:bg-white/10 hover:text-white"
   }`;
 
 const subLinkClass = ({ isActive }) =>
-  `group flex items-center justify-between pl-4 pr-3 py-2 rounded-xl text-sm transition duration-200 ${
+  `group flex items-center justify-between pl-4 pr-3 py-1.5 rounded-xl text-sm transition duration-200 ${
     isActive
       ? "bg-[#FF7A1A]/20 text-white font-semibold border-l-2 border-[#FF7A1A]"
       : "text-slate-300 hover:bg-white/10 hover:text-white"
   }`;
 
 function BrandLogo({ size = "lg" }) {
+  const { settings } = useSettings();
+  const activeLogo = settings.logoUrl || logoMotoStock;
   const boxClass =
-    size === "lg" ? "w-11 h-11 text-white shadow-sm" : "w-10 h-10 text-white";
+    size === "lg" ? "w-10 h-10 text-white shadow-sm" : "w-9 h-9 text-white";
   const iconClass =
     size === "lg" ? "w-5 h-5 text-[#FF7A1A]" : "w-4 h-4 text-[#FF7A1A]";
 
@@ -45,9 +48,9 @@ function BrandLogo({ size = "lg" }) {
     <div
       className={`${boxClass} rounded-full bg-[#04132B] flex items-center justify-center overflow-hidden shrink-0 ring-1 ring-white/15`}
     >
-      {logoMotoStock ? (
+      {activeLogo ? (
         <img
-          src={logoMotoStock}
+          src={activeLogo}
           alt="Logo MotoStock"
           className="w-full h-full object-cover"
         />
@@ -68,7 +71,7 @@ function DropdownPanel({ isOpen, children }) {
       }`}
     >
       <div className="overflow-hidden">
-        <div className="ml-6 pl-2.5 border-l border-white/15 space-y-1 py-0.5">
+        <div className="ml-6 pl-2.5 border-l border-white/15 space-y-0.5 py-0.5">
           {children}
         </div>
       </div>
@@ -118,7 +121,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
     };
 
     return (
-      <nav className="space-y-1">
+      <nav className="space-y-0.5">
         <NavLink
           to="/dashboard"
           onClick={closeIfMobile}
@@ -169,7 +172,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
             type="button"
             onClick={() => toggleMenu("transaksi")}
             aria-expanded={isTransaksiOpen}
-            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition duration-200 cursor-pointer ${
+            className={`w-full flex items-center justify-between px-3.5 py-2 rounded-xl text-sm font-medium transition duration-200 cursor-pointer ${
               isTransaksiRoute
                 ? "bg-white/10 text-white"
                 : "text-slate-200 hover:bg-white/10 hover:text-white"
@@ -200,7 +203,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
                     <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
                       <ArrowDownToLine className="w-3.5 h-3.5" />
                     </span>
-                    <span>Transaksi Pembelian</span>
+                    <span>Pembelian</span>
                   </span>
                   {isActive && (
                     <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
@@ -220,7 +223,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
                     <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
                       <ArrowUpFromLine className="w-3.5 h-3.5" />
                     </span>
-                    <span>Transaksi Penjualan</span>
+                    <span>Penjualan</span>
                   </span>
                   {isActive && (
                     <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
@@ -248,7 +251,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
             type="button"
             onClick={() => toggleMenu("laporan")}
             aria-expanded={isLaporanOpen}
-            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition duration-200 cursor-pointer ${
+            className={`w-full flex items-center justify-between px-3.5 py-2 rounded-xl text-sm font-medium transition duration-200 cursor-pointer ${
               isLaporanRoute
                 ? "bg-white/10 text-white"
                 : "text-slate-200 hover:bg-white/10 hover:text-white"
@@ -279,7 +282,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
                     <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
                       <FileText className="w-3.5 h-3.5" />
                     </span>
-                    <span>Laporan Pembelian</span>
+                    <span>Pembelian</span>
                   </span>
                   {isActive && (
                     <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
@@ -299,7 +302,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
                     <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
                       <FileText className="w-3.5 h-3.5" />
                     </span>
-                    <span>Laporan Penjualan</span>
+                    <span>Penjualan</span>
                   </span>
                   {isActive && (
                     <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
@@ -338,19 +341,19 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
   return (
     <>
       {/* Sidebar Desktop */}
-      <aside className="hidden lg:flex w-64 h-full shrink-0 bg-[#04132B] text-white rounded-3xl p-4 flex-col justify-between shadow-lg overflow-y-auto">
-        <div className="space-y-4">
-          <div className="flex items-center gap-3 pb-3.5 border-b border-white/15">
-            <BrandLogo size="lg" />
-            <span className="text-xl font-extrabold tracking-tight text-white">
-              MotoStock
-            </span>
-          </div>
+      <aside className="hidden lg:flex w-64 h-full shrink-0 bg-[#04132B] text-white rounded-3xl p-4 flex-col justify-between shadow-lg overflow-hidden">
+        <div className="flex items-center gap-3 pb-3 border-b border-white/15 shrink-0">
+          <BrandLogo size="lg" />
+          <span className="text-xl font-extrabold tracking-tight text-white">
+            MotoStock
+          </span>
+        </div>
 
+        <div className="flex-1 min-h-0 overflow-y-auto py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {navContent(false)}
         </div>
 
-        <div className="pt-4 mt-4 border-t border-white/10">
+        <div className="pt-3 border-t border-white/10 shrink-0">
           <button
             type="button"
             onClick={handleLogout}
@@ -369,36 +372,38 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
             className="fixed inset-0 bg-black/40"
             onClick={onCloseMobileMenu}
           />
-          <aside className="relative z-10 w-64 max-w-[80vw] h-full bg-[#04132B] text-white rounded-r-3xl p-4 flex flex-col justify-between shadow-2xl overflow-y-auto">
-            <div className="space-y-4">
-              <div className="flex items-center justify-between pb-3.5 border-b border-white/15">
-                <div className="flex items-center gap-2.5">
-                  <BrandLogo size="sm" />
-                  <span className="text-lg font-extrabold text-white">
-                    MotoStock
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={onCloseMobileMenu}
-                  className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10"
-                  aria-label="Tutup Menu"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+          <aside className="relative z-10 w-64 max-w-[80vw] h-full bg-[#04132B] text-white rounded-r-3xl p-4 flex flex-col justify-between shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between pb-3 border-b border-white/15 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <BrandLogo size="sm" />
+                <span className="text-lg font-extrabold text-white">
+                  MotoStock
+                </span>
               </div>
+              <button
+                type="button"
+                onClick={onCloseMobileMenu}
+                className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10"
+                aria-label="Tutup Menu"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
+            <div className="flex-1 min-h-0 overflow-y-auto py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {navContent(true)}
             </div>
 
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="w-full flex items-center justify-center gap-2 bg-[#FF7A1A] hover:bg-[#e5680e] text-white font-semibold text-sm py-2.5 px-4 rounded-xl shadow transition cursor-pointer mt-4"
-            >
-              <LogOut className="w-4 h-4" />
-              <span>Logout</span>
-            </button>
+            <div className="pt-3 border-t border-white/10 shrink-0">
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="w-full flex items-center justify-center gap-2 bg-[#FF7A1A] hover:bg-[#e5680e] text-white font-semibold text-sm py-2.5 px-4 rounded-xl shadow transition cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>Logout</span>
+              </button>
+            </div>
           </aside>
         </div>
       )}

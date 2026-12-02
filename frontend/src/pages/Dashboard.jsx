@@ -16,41 +16,6 @@ import {
 import { ArrowUpRight } from "lucide-react";
 import { useInventory } from "../context/useInventory";
 
-const INITIAL_TREN_DATA = [
-  {
-    minggu: "Minggu 1",
-    masuk: 44,
-    keluar: 36,
-    stok: 42,
-    forecastA: 34,
-    forecastB: 41,
-  },
-  {
-    minggu: "Minggu 2",
-    masuk: 62,
-    keluar: 46,
-    stok: 56,
-    forecastA: 64,
-    forecastB: 40,
-  },
-  {
-    minggu: "Minggu 3",
-    masuk: 68,
-    keluar: 49,
-    stok: 58,
-    forecastA: 36,
-    forecastB: 63,
-  },
-  {
-    minggu: "Minggu 4",
-    masuk: 76,
-    keluar: 64,
-    stok: 70,
-    forecastA: 72,
-    forecastB: 43,
-  },
-];
-
 const TREN_LEGENDS = [
   { label: "Barang Masuk", color: "#FF7A1A", type: "bar" },
   { label: "Barang Keluar", color: "#04132B", type: "bar" },
@@ -77,7 +42,7 @@ const getStatusLabel = (stokLayak, batasMin) => {
 };
 
 export default function Dashboard() {
-  const { barangList, returnHistory, metrics } = useInventory();
+  const { barangList, returnHistory, weeklyTrend, metrics } = useInventory();
 
   const statusStokData = useMemo(() => {
     const amanCount = Math.max(
@@ -92,14 +57,16 @@ export default function Dashboard() {
   }, [metrics]);
 
   const stokKritisRows = useMemo(() => {
-    return barangList.map((item) => ({
-      sku: item.sku,
-      nama: item.nama,
-      tipeMotor: item.tipeMotor,
-      stokLayak: item.stokLayak,
-      stokRusak: item.stokRusak,
-      status: getStatusLabel(item.stokLayak, item.batasMin),
-    }));
+    return [...barangList]
+      .sort((a, b) => a.stokLayak - b.stokLayak)
+      .map((item) => ({
+        sku: item.sku,
+        nama: item.nama,
+        tipeMotor: item.tipeMotor,
+        stokLayak: item.stokLayak,
+        stokRusak: item.stokRusak,
+        status: getStatusLabel(item.stokLayak, item.batasMin),
+      }));
   }, [barangList]);
 
   const totalSku = metrics.totalSku;
@@ -108,15 +75,8 @@ export default function Dashboard() {
   const amanCount =
     statusStokData.find((item) => item.name === "Aman")?.value ?? 0;
 
-  const totalBarangMasuk = useMemo(
-    () => INITIAL_TREN_DATA.reduce((sum, item) => sum + item.masuk, 0),
-    [],
-  );
-
-  const totalBarangKeluar = useMemo(
-    () => INITIAL_TREN_DATA.reduce((sum, item) => sum + item.keluar, 0),
-    [],
-  );
+  const totalBarangMasuk = metrics.barangMasuk30d;
+  const totalBarangKeluar = metrics.barangKeluar30d;
 
   return (
     <div className="space-y-4">
@@ -205,7 +165,7 @@ export default function Dashboard() {
           <div className="h-56 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart
-                data={INITIAL_TREN_DATA}
+                data={weeklyTrend}
                 margin={{ top: 10, right: 12, left: -18, bottom: 0 }}
               >
                 <CartesianGrid
