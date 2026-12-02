@@ -7,102 +7,329 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum Role {
-  ADMIN
-  STAFF
+model categories {
+  category_id   Int        @id @default(autoincrement())
+  category_name String     @unique(map: "category_name") @db.VarChar(100)
+  products      products[]
 }
 
-enum TransactionType {
-  IN
-  OUT
+model customers {
+  customer_id   Int                     @id @default(autoincrement())
+  customer_code String                  @unique(map: "customer_code") @db.VarChar(30)
+  customer_name String                  @db.VarChar(100)
+  phone_number  String?                 @db.VarChar(20)
+  email         String?                 @db.VarChar(100)
+  address       String?                 @db.Text
+  customer_type customers_customer_type @default(retail)
+  created_at    DateTime                @default(now()) @db.Timestamp(0)
+  transactions  transactions[]
 }
 
-enum ReturnType {
-  CUSTOMER
-  SUPPLIER
+model products {
+  product_id          Int                   @id @default(autoincrement())
+  category_id         Int
+  supplier_id         Int
+  sku_code            String                @unique(map: "sku_code") @db.VarChar(50)
+  product_name        String                @db.VarChar(150)
+  vehicle_type        products_vehicle_type @default(Universal)
+  compatible_motor    String                @default("All Motor") @db.VarChar(100)
+  purchase_price      Decimal               @db.Decimal(12, 2)
+  selling_price       Decimal               @db.Decimal(12, 2)
+  current_stock       Int                   @default(0)
+  damaged_stock       Int                   @default(0)
+  minimum_stock       Int                   @default(5)
+  unit                String                @default("Pcs") @db.VarChar(30)
+  moving_avg_daily    Decimal               @default(1.50) @db.Decimal(6, 2)
+  updated_at          DateTime              @default(now()) @db.Timestamp(0)
+  categories          categories            @relation(fields: [category_id], references: [category_id], map: "products_ibfk_1")
+  suppliers           suppliers             @relation(fields: [supplier_id], references: [supplier_id], map: "products_ibfk_2")
+  purchase_details    purchase_details[]
+  return_details      return_details[]
+  stock_logs          stock_logs[]
+  transaction_details transaction_details[]
+
+  @@index([category_id], map: "category_id")
+  @@index([supplier_id], map: "supplier_id")
 }
 
-enum ReturnCondition {
-  GOOD
-  DAMAGED
+model purchase_details {
+  purchase_detail_id  Int       @id @default(autoincrement())
+  purchase_id         Int
+  product_id          Int
+  quantity_in         Int
+  unit_purchase_price Decimal   @db.Decimal(12, 2)
+  subtotal_cost       Decimal   @db.Decimal(12, 2)
+  purchases           purchases @relation(fields: [purchase_id], references: [purchase_id], onDelete: Cascade, onUpdate: Restrict, map: "purchase_details_ibfk_1")
+  products            products  @relation(fields: [product_id], references: [product_id], map: "purchase_details_ibfk_2")
+
+  @@index([product_id], map: "product_id")
+  @@index([purchase_id], map: "purchase_id")
 }
 
-model User {
-  id           Int                @id @default(autoincrement())
-  name         String
-  email        String             @unique
-  password     String
-  role         Role               @default(STAFF)
-  isActive     Boolean            @default(true)
-  createdAt    DateTime           @default(now())
-  updatedAt    DateTime           @updatedAt
+model purchases {
+  purchase_id      Int                @id @default(autoincrement())
+  po_number        String             @unique(map: "po_number") @db.VarChar(50)
+  supplier_id      Int
+  user_id          Int
+  purchase_date    DateTime           @db.DateTime(0)
+  total_cost       Decimal            @db.Decimal(12, 2)
+  status           purchases_status   @default(completed)
+  notes            String?            @db.VarChar(255)
+  purchase_details purchase_details[]
+  suppliers        suppliers          @relation(fields: [supplier_id], references: [supplier_id], map: "purchases_ibfk_1")
+  users            users              @relation(fields: [user_id], references: [user_id], map: "purchases_ibfk_2")
 
-  transactions StockTransaction[]
-  returns      StockReturn[]
+  @@index([supplier_id], map: "supplier_id")
+  @@index([user_id], map: "user_id")
 }
 
-model Supplier {
-  id           Int                @id @default(autoincrement())
-  name         String
-  phone        String?
-  address      String?
-  leadTimeDays Int                @default(3)
-  createdAt    DateTime           @default(now())
-  updatedAt    DateTime           @updatedAt
+model return_details {
+  return_detail_id  Int                           @id @default(autoincrement())
+  return_id         Int
+  product_id        Int
+  quantity_returned Int
+  item_condition    return_details_item_condition @default(good)
+  subtotal_refund   Decimal                       @db.Decimal(12, 2)
+  returns           returns                       @relation(fields: [return_id], references: [return_id], onDelete: Cascade, onUpdate: Restrict, map: "return_details_ibfk_1")
+  products          products                      @relation(fields: [product_id], references: [product_id], map: "return_details_ibfk_2")
 
-  items        Item[]
-  transactions StockTransaction[]
+  @@index([product_id], map: "product_id")
+  @@index([return_id], map: "return_id")
 }
 
-model Item {
-  id             Int                @id @default(autoincrement())
-  sku            String             @unique
-  name           String
-  category       String
-  motorcycleType String
-  unit           String             @default("pcs")
-  price          Int
-  stock          Int                @default(0)
-  damagedStock   Int                @default(0)
-  minStock       Int                @default(5)
-  supplierId     Int?
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
+model returns {
+  return_id      Int              @id @default(autoincrement())
+  return_number  String           @unique(map: "return_number") @db.VarChar(50)
+  transaction_id Int
+  user_id        Int
+  return_date    DateTime         @db.DateTime(0)
+  return_reason  String?          @db.Text
+  total_refund   Decimal          @db.Decimal(12, 2)
+  status         returns_status   @default(completed)
+  return_details return_details[]
+  transactions   transactions     @relation(fields: [transaction_id], references: [transaction_id], map: "returns_ibfk_1")
+  users          users            @relation(fields: [user_id], references: [user_id], map: "returns_ibfk_2")
 
-  supplier       Supplier?          @relation(fields: [supplierId], references: [id], onDelete: SetNull)
-  transactions   StockTransaction[]
-  returns        StockReturn[]
+  @@index([transaction_id], map: "transaction_id")
+  @@index([user_id], map: "user_id")
 }
 
-model StockTransaction {
-  id              Int             @id @default(autoincrement())
-  refCode         String          @unique
-  type            TransactionType
-  itemId          Int
-  supplierId      Int?
-  userId          Int
-  quantity        Int
-  notes           String?
-  transactionDate DateTime        @default(now())
-  createdAt       DateTime        @default(now())
+model stock_logs {
+  stock_log_id    Int                      @id @default(autoincrement())
+  product_id      Int
+  user_id         Int
+  movement_type   stock_logs_movement_type
+  quantity_change Int
+  stock_after     Int
+  reference_code  String                   @db.VarChar(50)
+  notes           String?                  @db.VarChar(255)
+  created_at      DateTime                 @default(now()) @db.Timestamp(0)
+  products        products                 @relation(fields: [product_id], references: [product_id], map: "stock_logs_ibfk_1")
+  users           users                    @relation(fields: [user_id], references: [user_id], map: "stock_logs_ibfk_2")
 
-  item            Item            @relation(fields: [itemId], references: [id])
-  supplier        Supplier?       @relation(fields: [supplierId], references: [id], onDelete: SetNull)
-  user            User            @relation(fields: [userId], references: [id])
+  @@index([product_id], map: "product_id")
+  @@index([user_id], map: "user_id")
 }
 
-model StockReturn {
-  id         Int             @id @default(autoincrement())
-  refCode    String          @unique
-  returnType ReturnType
-  condition  ReturnCondition
-  itemId     Int
-  userId     Int
-  quantity   Int
-  reason     String
-  returnDate DateTime        @default(now())
-  createdAt  DateTime        @default(now())
+model suppliers {
+  supplier_id        Int                   @id @default(autoincrement())
+  supplier_code      String                @unique(map: "supplier_code") @db.VarChar(30)
+  supplier_name      String                @db.VarChar(100)
+  contact_person     String?               @db.VarChar(100)
+  phone_number       String?               @db.VarChar(20)
+  email              String?               @db.VarChar(100)
+  address            String?               @db.Text
+  region_type        suppliers_region_type @default(Lokal)
+  lead_time_days     Int                   @default(3)
+  main_items         String?               @db.VarChar(150)
+  performance_rating Int                   @default(90)
+  created_at         DateTime              @default(now()) @db.Timestamp(0)
+  products           products[]
+  purchases          purchases[]
+}
 
-  item       Item            @relation(fields: [itemId], references: [id])
-  user       User            @relation(fields: [userId], references: [id])
+model transaction_details {
+  transaction_detail_id Int          @id @default(autoincrement())
+  transaction_id        Int
+  product_id            Int
+  quantity              Int
+  unit_price_at_sale    Decimal      @db.Decimal(12, 2)
+  subtotal              Decimal      @db.Decimal(12, 2)
+  transactions          transactions @relation(fields: [transaction_id], references: [transaction_id], onDelete: Cascade, onUpdate: Restrict, map: "transaction_details_ibfk_1")
+  products              products     @relation(fields: [product_id], references: [product_id], map: "transaction_details_ibfk_2")
+
+  @@index([product_id], map: "product_id")
+  @@index([transaction_id], map: "transaction_id")
+}
+
+model transactions {
+  transaction_id      Int                         @id @default(autoincrement())
+  invoice_number      String                      @unique(map: "invoice_number") @db.VarChar(50)
+  user_id             Int
+  customer_id         Int
+  transaction_date    DateTime                    @db.DateTime(0)
+  total_amount        Decimal                     @db.Decimal(12, 2)
+  amount_paid         Decimal                     @db.Decimal(12, 2)
+  change_amount       Decimal                     @default(0.00) @db.Decimal(12, 2)
+  payment_method      transactions_payment_method @default(cash)
+  status              transactions_status         @default(completed)
+  notes               String?                     @db.VarChar(255)
+  returns             returns[]
+  transaction_details transaction_details[]
+  users               users                       @relation(fields: [user_id], references: [user_id], map: "transactions_ibfk_1")
+  customers           customers                   @relation(fields: [customer_id], references: [customer_id], map: "transactions_ibfk_2")
+
+  @@index([customer_id], map: "customer_id")
+  @@index([user_id], map: "user_id")
+}
+
+model user_activity_logs {
+  activity_id   Int                              @id @default(autoincrement())
+  user_id       Int
+  activity_type user_activity_logs_activity_type @default(login)
+  description   String                           @db.VarChar(255)
+  location      String                           @default("Padang (WIB)") @db.VarChar(100)
+  created_at    DateTime                         @db.DateTime(0)
+  users         users                            @relation(fields: [user_id], references: [user_id], onDelete: Cascade, onUpdate: Restrict, map: "user_activity_logs_ibfk_1")
+
+  @@index([user_id], map: "user_id")
+}
+
+model user_settings {
+  setting_id            Int                                @id @default(autoincrement())
+  user_id               Int                                @unique(map: "user_id")
+  theme_mode            user_settings_theme_mode           @default(light)
+  accent_color          user_settings_accent_color         @default(Oranye_MotoStock)
+  sidebar_position      user_settings_sidebar_position     @default(Kiri)
+  table_density         user_settings_table_density        @default(Standar)
+  show_dashboard_charts Boolean                            @default(true)
+  system_language       String                             @default("Indonesia") @db.VarChar(30)
+  date_format           String                             @default("DD/MM/YYYY") @db.VarChar(20)
+  time_format           String                             @default("24 Jam") @db.VarChar(20)
+  app_name              String                             @default("MotoStock") @db.VarChar(100)
+  default_landing_page  user_settings_default_landing_page @default(Dashboard)
+  updated_at            DateTime                           @default(now()) @db.Timestamp(0)
+  users                 users                              @relation(fields: [user_id], references: [user_id], onDelete: Cascade, onUpdate: Restrict, map: "user_settings_ibfk_1")
+}
+
+model users {
+  user_id            Int                  @id @default(autoincrement())
+  full_name          String               @db.VarChar(100)
+  username           String               @unique(map: "username") @db.VarChar(50)
+  email              String?              @unique(map: "email") @db.VarChar(100)
+  phone_number       String?              @db.VarChar(20)
+  password_hash      String               @db.VarChar(255)
+  role               users_role           @default(warehouse)
+  role_label         String               @default("Admin Gudang") @db.VarChar(50)
+  branch_name        String               @default("Gudang Utama MotoStock") @db.VarChar(100)
+  status             users_status         @default(Aktif)
+  active_location    String               @default("Padang") @db.VarChar(100)
+  created_at         DateTime             @default(now()) @db.Timestamp(0)
+  purchases          purchases[]
+  returns            returns[]
+  stock_logs         stock_logs[]
+  transactions       transactions[]
+  user_activity_logs user_activity_logs[]
+  user_settings      user_settings?
+}
+
+enum user_activity_logs_activity_type {
+  login
+  transaction
+  product
+  return
+  settings
+  profile
+}
+
+enum user_settings_theme_mode {
+  light
+  dark
+}
+
+enum stock_logs_movement_type {
+  purchase
+  sale
+  return
+  adjustment
+}
+
+enum user_settings_accent_color {
+  Oranye_MotoStock @map("Oranye MotoStock")
+  Biru_MotoStock   @map("Biru MotoStock")
+  Hijau_MotoStock  @map("Hijau MotoStock")
+}
+
+enum return_details_item_condition {
+  good
+  damaged
+  defective
+}
+
+enum user_settings_sidebar_position {
+  Kiri
+  Atas
+}
+
+enum products_vehicle_type {
+  Matic
+  Sport
+  Bebek
+  Universal
+}
+
+enum user_settings_table_density {
+  Renggang
+  Standar
+  Padat
+}
+
+enum customers_customer_type {
+  retail
+  workshop
+  reseller
+}
+
+enum purchases_status {
+  completed
+  pending
+  cancelled
+}
+
+enum users_role {
+  admin
+  cashier
+  warehouse
+}
+
+enum returns_status {
+  completed
+  pending
+}
+
+enum suppliers_region_type {
+  Lokal
+  Luar_Daerah @map("Luar Daerah")
+}
+
+enum transactions_payment_method {
+  cash
+  transfer
+  qris
+}
+
+enum transactions_status {
+  completed
+  pending
+  cancelled
+}
+
+enum users_status {
+  Aktif
+  Nonaktif
+}
+
+enum user_settings_default_landing_page {
+  Dashboard
+  Forecasting
 }
