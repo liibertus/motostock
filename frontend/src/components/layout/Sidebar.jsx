@@ -1,3 +1,5 @@
+import { toast } from "sonner";
+import { useAuth } from "../../context/AuthContext";
 import { useState } from "react";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import {
@@ -75,6 +77,7 @@ function DropdownPanel({ isOpen, children }) {
 }
 
 export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
+  const { logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [manualOpenMenus, setManualOpenMenus] = useState({
@@ -102,6 +105,8 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
     if (onCloseMobileMenu) {
       onCloseMobileMenu();
     }
+    logout();
+    toast.success("Berhasil logout dari MotoStock.");
     navigate("/login", { replace: true });
   };
 

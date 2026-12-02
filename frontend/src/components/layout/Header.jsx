@@ -1,3 +1,4 @@
+import { useAuth } from "../../context/AuthContext";
 import { Link, useLocation } from "react-router-dom";
 import { Menu, UserCircle2 } from "lucide-react";
 
@@ -44,6 +45,7 @@ function formatTanggalDinamis(date = new Date()) {
 }
 
 export default function Header({ onOpenMobileMenu }) {
+  const { user } = useAuth();
   const location = useLocation();
 
   const tanggalHariIni = formatTanggalDinamis();
@@ -79,9 +81,9 @@ export default function Header({ onOpenMobileMenu }) {
         className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-100/80 transition shrink-0 cursor-pointer"
       >
         <UserCircle2 className="w-5 h-5 text-[#FF7A1A] shrink-0" />
-        <span>Rifa</span>
+        <span>{user?.full_name || "Pengguna"}</span>
         <span className="text-slate-400">|</span>
-        <span className="text-slate-600 hidden sm:inline">Admin Gudang</span>
+        <span className="text-slate-600 hidden sm:inline">{user?.role_label || "Admin Gudang"}</span>
       </Link>
     </header>
   );
