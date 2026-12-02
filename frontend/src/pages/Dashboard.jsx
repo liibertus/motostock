@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+import { Link } from "react-router-dom";
 import {
   ResponsiveContainer,
   ComposedChart,
@@ -11,8 +13,10 @@ import {
   Pie,
   Cell,
 } from "recharts";
+import { ArrowUpRight } from "lucide-react";
+import { useInventory } from "../context/useInventory";
 
-const trenData = [
+const INITIAL_TREN_DATA = [
   {
     minggu: "Minggu 1",
     masuk: 44,
@@ -47,51 +51,73 @@ const trenData = [
   },
 ];
 
-const statusStokData = [
-  { name: "Kritis", value: 2, color: "#EF4444" },
-  { name: "Menipis", value: 4, color: "#FF7A1A" },
-  { name: "Aman", value: 122, color: "#1E293B" },
-];
-
-const stokKritisRows = [
-  {
-    sku: "KMP-002",
-    nama: "Kampas Rem Depan Vario",
-    tipeMotor: "Vario 125/150",
-    stokLayak: 5,
-    stokRusak: 0,
-    status: "Kritis",
-  },
-  {
-    sku: "OLI-001",
-    nama: "Oli MPX2 0.8L",
-    tipeMotor: "All Matic",
-    stokLayak: 8,
-    stokRusak: 1,
-    status: "Menipis",
-  },
-  {
-    sku: "BSI-003",
-    nama: "Busi NGK",
-    tipeMotor: "Supra X 125",
-    stokLayak: 12,
-    stokRusak: 2,
-    status: "Aman",
-  },
+const TREN_LEGENDS = [
+  { label: "Barang Masuk", color: "#FF7A1A", type: "bar" },
+  { label: "Barang Keluar", color: "#04132B", type: "bar" },
+  { label: "Stok Akhir", color: "#FACC15", type: "bar" },
+  { label: "Prediksi A", color: "#0F172A", type: "line" },
+  { label: "Prediksi B", color: "#EA580C", type: "line" },
 ];
 
 const getStatusBadge = (status) => {
   switch (status) {
     case "Kritis":
-      return "bg-red-500 text-white";
+      return "bg-red-50 text-red-700 ring-1 ring-red-200";
     case "Menipis":
-      return "bg-amber-400 text-slate-900";
+      return "bg-amber-50 text-amber-800 ring-1 ring-amber-200";
     default:
-      return "bg-[#04132B] text-white";
+      return "bg-slate-100 text-[#04132B] ring-1 ring-slate-200";
   }
 };
 
+const getStatusLabel = (stokLayak, batasMin) => {
+  if (stokLayak <= batasMin) return "Kritis";
+  if (stokLayak <= batasMin + 3) return "Menipis";
+  return "Aman";
+};
+
 export default function Dashboard() {
+  const { barangList, returnHistory, metrics } = useInventory();
+
+  const statusStokData = useMemo(() => {
+    const amanCount = Math.max(
+      0,
+      metrics.totalSku - metrics.kritisCount - metrics.menipisCount,
+    );
+    return [
+      { name: "Kritis", value: metrics.kritisCount, color: "#EF4444" },
+      { name: "Menipis", value: metrics.menipisCount, color: "#FF7A1A" },
+      { name: "Aman", value: amanCount, color: "#1E293B" },
+    ];
+  }, [metrics]);
+
+  const stokKritisRows = useMemo(() => {
+    return barangList.map((item) => ({
+      sku: item.sku,
+      nama: item.nama,
+      tipeMotor: item.tipeMotor,
+      stokLayak: item.stokLayak,
+      stokRusak: item.stokRusak,
+      status: getStatusLabel(item.stokLayak, item.batasMin),
+    }));
+  }, [barangList]);
+
+  const totalSku = metrics.totalSku;
+  const kritisCount = metrics.kritisCount;
+  const menipisCount = metrics.menipisCount;
+  const amanCount =
+    statusStokData.find((item) => item.name === "Aman")?.value ?? 0;
+
+  const totalBarangMasuk = useMemo(
+    () => INITIAL_TREN_DATA.reduce((sum, item) => sum + item.masuk, 0),
+    [],
+  );
+
+  const totalBarangKeluar = useMemo(
+    () => INITIAL_TREN_DATA.reduce((sum, item) => sum + item.keluar, 0),
+    [],
+  );
+
   return (
     <div className="space-y-4">
       {/* Baris 1: 4 Kartu Metrik Utama */}
@@ -101,9 +127,11 @@ export default function Dashboard() {
             Total Suku Cadang
           </p>
           <p className="text-3xl font-extrabold tracking-tight my-1.5">
-            128 SKU
+            {totalSku} SKU
           </p>
-          <p className="text-xs text-slate-300">1.420 Unit Layak Jual</p>
+          <p className="text-xs text-slate-300">
+            {metrics.totalUnitLayak} Unit Layak Jual
+          </p>
         </div>
 
         <div className="bg-[#FF7A1A] text-white rounded-2xl p-5 shadow-sm flex flex-col justify-between min-h-[124px]">
@@ -111,9 +139,11 @@ export default function Dashboard() {
             Stok Kritis & Menipis
           </p>
           <p className="text-3xl font-extrabold tracking-tight my-1.5">
-            6 Item
+            {metrics.perhatianCount} Item
           </p>
-          <p className="text-xs text-white/90">2 Kritis • 4 Menipis</p>
+          <p className="text-xs text-white/90">
+            {kritisCount} Kritis • {menipisCount} Menipis
+          </p>
         </div>
 
         <div className="bg-[#DCDFE4] text-[#04132B] rounded-2xl p-5 shadow-sm flex flex-col justify-between min-h-[124px]">
@@ -121,33 +151,61 @@ export default function Dashboard() {
             Barang Masuk (30 Hari)
           </p>
           <p className="text-3xl font-extrabold tracking-tight my-1.5">
-            340 Unit
+            {totalBarangMasuk} Unit
           </p>
-          <p className="text-xs text-slate-600">14 Transaksi Restock</p>
+          <p className="text-xs text-slate-600">
+            Stok Rusak: {metrics.totalUnitRusak} Unit
+          </p>
         </div>
 
-        <div className="bg-[#E5E7EB] text-[#04132B] rounded-2xl p-5 shadow-sm flex flex-col justify-between min-h-[124px]">
+        <div className="bg-white text-[#04132B] rounded-2xl p-5 shadow-sm flex flex-col justify-between min-h-[124px]">
           <p className="text-xs font-medium text-slate-700">
             Barang Keluar (30 Hari)
           </p>
           <p className="text-3xl font-extrabold tracking-tight my-1.5">
-            285 Unit
+            {totalBarangKeluar} Unit
           </p>
-          <p className="text-xs text-slate-600">18 Return Tercatat</p>
+          <p className="text-xs text-slate-600">
+            {metrics.totalReturnUnit} Unit ({returnHistory.length} Return)
+          </p>
         </div>
       </div>
 
       {/* Baris 2: Grafik Tren Arus Barang & Donut Status Stok */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        <div className="xl:col-span-8 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70">
-          <h2 className="text-sm sm:text-base font-bold text-[#04132B] mb-3">
-            Tren Arus Barang & Forecasting (30 Hari Terakhir)
-          </h2>
+        <div className="xl:col-span-8 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70 flex flex-col justify-between">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+            <h2 className="text-sm sm:text-base font-bold text-[#04132B]">
+              Tren Arus Barang & Forecasting (30 Hari Terakhir)
+            </h2>
+
+            <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
+              {TREN_LEGENDS.map((item) => (
+                <span
+                  key={item.label}
+                  className="inline-flex items-center gap-1.5"
+                >
+                  {item.type === "bar" ? (
+                    <span
+                      className="w-2.5 h-2.5 rounded-xs shrink-0"
+                      style={{ backgroundColor: item.color }}
+                    />
+                  ) : (
+                    <span
+                      className="w-3 h-0.5 rounded-full shrink-0"
+                      style={{ backgroundColor: item.color }}
+                    />
+                  )}
+                  <span>{item.label}</span>
+                </span>
+              ))}
+            </div>
+          </div>
 
           <div className="h-56 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart
-                data={trenData}
+                data={INITIAL_TREN_DATA}
                 margin={{ top: 10, right: 12, left: -18, bottom: 0 }}
               >
                 <CartesianGrid
@@ -250,7 +308,7 @@ export default function Dashboard() {
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
               <span className="text-[10px] text-slate-500">Total SKUs</span>
               <span className="text-xl font-extrabold text-[#04132B] leading-tight">
-                128
+                {totalSku}
               </span>
               <span className="text-[10px] text-slate-400">Status</span>
             </div>
@@ -259,15 +317,15 @@ export default function Dashboard() {
           <div className="flex items-center justify-center gap-3 text-[11px] text-slate-600 pt-1">
             <span className="inline-flex items-center gap-1">
               <span className="w-2 h-2 rounded-full bg-red-500" />
-              Kritis (2)
+              Kritis ({kritisCount})
             </span>
             <span className="inline-flex items-center gap-1">
               <span className="w-2 h-2 rounded-full bg-[#FF7A1A]" />
-              Menipis (4)
+              Menipis ({menipisCount})
             </span>
             <span className="inline-flex items-center gap-1">
               <span className="w-2 h-2 rounded-full bg-[#1E293B]" />
-              Aman (122)
+              Aman ({amanCount})
             </span>
           </div>
         </div>
@@ -275,39 +333,64 @@ export default function Dashboard() {
 
       {/* Baris 3: Tabel Ringkasan Stok Kritis & Aktivitas Terbaru */}
       <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70">
-        <h2 className="text-sm sm:text-base font-bold text-[#04132B] mb-3">
-          Ringkasan Stok Kritis & Aktivitas Terbaru
-        </h2>
+        <div className="flex items-center justify-between gap-3 mb-3.5">
+          <h2 className="text-sm sm:text-base font-bold text-[#04132B]">
+            Ringkasan Stok Kritis & Aktivitas Terbaru
+          </h2>
 
-        <div className="overflow-x-auto">
+          <Link
+            to="/data-barang"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[#FF7A1A] hover:text-[#d9620c] transition"
+          >
+            <span>Lihat Semua</span>
+            <ArrowUpRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+
+        <div className="overflow-x-auto rounded-xl border border-slate-200/70">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-100 text-xs font-bold text-[#04132B]">
-                <th className="py-2.5 pr-4">Kode SKU</th>
-                <th className="py-2.5 px-4">Nama Barang</th>
-                <th className="py-2.5 px-4">Tipe Motor</th>
-                <th className="py-2.5 px-4 text-center">Stok Layak</th>
-                <th className="py-2.5 px-4 text-center">Stok Rusak</th>
-                <th className="py-2.5 pl-4 text-right">Status</th>
+              <tr className="bg-slate-50/90 border-b border-slate-200/70 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                <th className="py-3 px-4">Kode SKU</th>
+                <th className="py-3 px-4">Nama Barang</th>
+                <th className="py-3 px-4">Tipe Motor</th>
+                <th className="py-3 px-4 text-center">Stok Layak</th>
+                <th className="py-3 px-4 text-center">Stok Rusak</th>
+                <th className="py-3 px-4 text-right">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs sm:text-sm text-slate-700">
-              {stokKritisRows.map((row) => (
-                <tr key={row.sku} className="hover:bg-slate-50/80 transition">
-                  <td className="py-3 pr-4 font-bold text-[#04132B]">
-                    {row.sku}
+              {stokKritisRows.slice(0, 5).map((row) => (
+                <tr
+                  key={row.sku}
+                  className="hover:bg-slate-50/90 transition-colors"
+                >
+                  <td className="py-3 px-4 whitespace-nowrap">
+                    <span className="inline-block px-2.5 py-0.5 rounded-md bg-slate-100 text-xs font-bold text-[#04132B]">
+                      {row.sku}
+                    </span>
                   </td>
-                  <td className="py-3 px-4">{row.nama}</td>
-                  <td className="py-3 px-4 text-slate-600">{row.tipeMotor}</td>
-                  <td className="py-3 px-4 text-center font-medium">
+                  <td className="py-3 px-4 font-semibold text-[#04132B]">
+                    {row.nama}
+                  </td>
+                  <td className="py-3 px-4 text-slate-600 whitespace-nowrap">
+                    {row.tipeMotor}
+                  </td>
+                  <td className="py-3 px-4 text-center font-bold text-[#04132B]">
                     {row.stokLayak}
                   </td>
-                  <td className="py-3 px-4 text-center font-medium">
-                    {row.stokRusak}
-                  </td>
-                  <td className="py-3 pl-4 text-right">
+                  <td className="py-3 px-4 text-center">
                     <span
-                      className={`inline-block px-3.5 py-1 rounded-full text-xs font-semibold ${getStatusBadge(
+                      className={`font-semibold ${
+                        row.stokRusak > 0 ? "text-red-600" : "text-slate-400"
+                      }`}
+                    >
+                      {row.stokRusak}
+                    </span>
+                  </td>
+                  <td className="py-3 px-4 text-right whitespace-nowrap">
+                    <span
+                      className={`inline-block px-3.5 py-1 rounded-full text-xs font-bold ${getStatusBadge(
                         row.status,
                       )}`}
                     >

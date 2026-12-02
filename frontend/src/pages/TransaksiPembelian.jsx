@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ArrowRight, FileText, Printer, X } from "lucide-react";
+import { ArrowRight, FileText, Printer, Eye, X } from "lucide-react";
 import { toast } from "sonner";
 
 const katalogSukuCadang = [
@@ -9,7 +9,7 @@ const katalogSukuCadang = [
     nama: "Kampas Rem Depan Vario",
     stokSaatIni: 5,
     satuan: "Set",
-    supplierDefault: "PT Suku cadang utama",
+    supplierDefault: "PT Suku Cadang Utama",
   },
   {
     sku: "OLI-001",
@@ -26,6 +26,13 @@ const katalogSukuCadang = [
     supplierDefault: "CV Sukses Jaya",
   },
   {
+    sku: "BSI-002",
+    nama: "Busi",
+    stokSaatIni: 10,
+    satuan: "Set",
+    supplierDefault: "CV Sukses Jaya",
+  },
+  {
     sku: "VBL-004",
     nama: "V-Belt Vario",
     stokSaatIni: 6,
@@ -35,7 +42,7 @@ const katalogSukuCadang = [
 ];
 
 const daftarSupplier = [
-  "PT Suku cadang utama",
+  "PT Suku Cadang Utama",
   "CV Sukses Jaya",
   "PT Nusantara Oli",
   "CV Motor Mandiri",
@@ -49,10 +56,9 @@ const initialTransaksiRows = [
     tanggal: "2026-12-01",
     itemQty: "Kampas Rem Depan Vario",
     detailItem: "KMP-002 • +25 Set",
-    supplier: "PT Suku cadang utama",
+    supplier: "PT Suku Cadang Utama",
     catatan: "Restock Bulanan dari supplier",
     petugas: "Rifa",
-    isPrimaryAction: true,
   },
   {
     id: 2,
@@ -64,7 +70,6 @@ const initialTransaksiRows = [
     supplier: "Penjualan Bengkel",
     catatan: "Pengeluaran unit rutin harian",
     petugas: "Rifa",
-    isPrimaryAction: false,
   },
   {
     id: 3,
@@ -76,7 +81,6 @@ const initialTransaksiRows = [
     supplier: "CV Sukses Jaya",
     catatan: "Restock mingguan busi",
     petugas: "Rifa",
-    isPrimaryAction: false,
   },
   {
     id: 4,
@@ -88,7 +92,6 @@ const initialTransaksiRows = [
     supplier: "Penjualan Bengkel",
     catatan: "Transaksi suku cadang matic",
     petugas: "Rifa",
-    isPrimaryAction: false,
   },
 ];
 
@@ -99,11 +102,11 @@ const initialPreviewList = [
   },
   {
     id: "p-2",
-    summary: "KMP-002 - PT Suku Cadang Utama • +25 Set",
+    summary: "BSI-003 - CV Sukses Jaya • +20 Set",
   },
   {
     id: "p-3",
-    summary: "KMP-002 - PT Suku Cadang Utama • +25 Set",
+    summary: "OLI-001 - PT Nusantara Oli • +15 Btl",
   },
 ];
 
@@ -130,7 +133,7 @@ export default function TransaksiPembelian() {
   );
 
   const [noTransaksi, setNoTransaksi] = useState("TRX-IN-20261201-01");
-  const [supplier, setSupplier] = useState("PT Suku cadang utama");
+  const [supplier, setSupplier] = useState(initialBarang.supplierDefault);
   const [tanggal, setTanggal] = useState("2026-12-01");
   const [selectedSku, setSelectedSku] = useState(initialBarang.sku);
   const [jumlahMasuk, setJumlahMasuk] = useState(
@@ -182,13 +185,9 @@ export default function TransaksiPembelian() {
       supplier: supplierFinal,
       catatan: catatan.trim() || "Pencatatan barang masuk",
       petugas: "Rifa",
-      isPrimaryAction: true,
     };
 
-    setTransaksiRows((prev) => [
-      baruRow,
-      ...prev.map((row) => ({ ...row, isPrimaryAction: false })),
-    ]);
+    setTransaksiRows((prev) => [baruRow, ...prev]);
 
     setPreviewList((prev) => [
       {
@@ -267,14 +266,14 @@ export default function TransaksiPembelian() {
 
               {/* Tanggal */}
               <div>
-                <label className="block text-xs font-bold text-[#04132B] mb-1">
+                <label className="block text-xs font-bold text-[#04132B] mb-1.5">
                   Tanggal
                 </label>
                 <input
                   type="date"
                   value={tanggal}
                   onChange={(e) => setTanggal(e.target.value)}
-                  className="w-full px-1 py-1 text-xs sm:text-sm font-bold text-[#04132B] bg-transparent focus:outline-none focus:text-[#FF7A1A]"
+                  className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs sm:text-sm font-semibold text-[#04132B] focus:outline-none focus:border-[#FF7A1A]"
                 />
               </div>
 
@@ -290,7 +289,7 @@ export default function TransaksiPembelian() {
                 >
                   {katalogSukuCadang.map((item) => (
                     <option key={item.sku} value={item.sku}>
-                      {item.nama}
+                      {item.nama} ({item.sku})
                     </option>
                   ))}
                 </select>
@@ -327,7 +326,7 @@ export default function TransaksiPembelian() {
             <div className="pt-2">
               <button
                 type="submit"
-                className="w-full bg-[#FF7A1A] hover:bg-[#e5680e] active:scale-[0.995] text-white font-bold text-xs sm:text-sm py-2.5 px-5 rounded-lg shadow-xs transition cursor-pointer"
+                className="w-full bg-[#FF7A1A] hover:bg-[#e5680e] active:scale-[0.995] text-white font-bold text-xs sm:text-sm py-2.5 px-5 rounded-xl shadow-xs transition cursor-pointer"
               >
                 Simpan & Cetak Bukti
               </button>
@@ -339,7 +338,7 @@ export default function TransaksiPembelian() {
         <div className="xl:col-span-4 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70 flex flex-col justify-between gap-4">
           <div>
             <h2 className="text-sm sm:text-base font-bold text-[#04132B] mb-2.5">
-              Ringkasan Stok terdampak
+              Ringkasan Stok Terdampak
             </h2>
 
             <div className="rounded-xl bg-[#D9DCE2] p-3.5 text-[#04132B]">
@@ -374,7 +373,7 @@ export default function TransaksiPembelian() {
               Pratinjau Masuk Terbaru
             </h3>
 
-            <div className="flex items-start gap-2.5 rounded-xl border border-slate-100 bg-slate-50/60 p-2.5">
+            <div className="flex items-start gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 p-2.5">
               <div className="w-8 h-10 rounded-md bg-white border border-slate-200 flex items-center justify-center text-slate-400 shrink-0 mt-0.5">
                 <FileText className="w-4 h-4" />
               </div>
@@ -396,59 +395,73 @@ export default function TransaksiPembelian() {
 
       {/* Baris Bawah: Ringkasan Transaksi Terbaru */}
       <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70">
-        <h2 className="text-sm sm:text-base font-bold text-[#04132B] mb-3">
-          Ringkasan Transaksi Terbaru
-        </h2>
+        <div className="flex items-center justify-between gap-3 mb-3.5">
+          <h2 className="text-sm sm:text-base font-bold text-[#04132B]">
+            Ringkasan Transaksi Terbaru
+          </h2>
+          <span className="text-xs text-slate-500">
+            {transaksiRows.length} transaksi tercatat
+          </span>
+        </div>
 
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto rounded-xl border border-slate-200/70">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 text-xs font-bold text-[#04132B]">
-                <th className="py-2.5 pr-3">No. Referensi</th>
-                <th className="py-2.5 px-3 text-center">Jenis</th>
-                <th className="py-2.5 px-3 text-center">Tanggal</th>
-                <th className="py-2.5 px-3">Item & Qty</th>
-                <th className="py-2.5 px-3 text-center">Petugas</th>
-                <th className="py-2.5 pl-3 text-right">Bukti</th>
+              <tr className="bg-slate-50/90 border-b border-slate-200/70 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                <th className="py-3 px-4">No. Referensi</th>
+                <th className="py-3 px-4 text-center">Jenis</th>
+                <th className="py-3 px-4 text-center">Tanggal</th>
+                <th className="py-3 px-4">Item & Qty</th>
+                <th className="py-3 px-4 text-center">Petugas</th>
+                <th className="py-3 px-4 text-center">Bukti</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs sm:text-sm text-slate-700">
               {transaksiRows.map((row) => {
                 const isMasuk = row.jenis === "Masuk";
                 return (
-                  <tr key={row.id} className="hover:bg-slate-50/80 transition">
-                    <td className="py-3 pr-3 font-bold text-[#04132B] whitespace-nowrap">
-                      {row.noReferensi}
+                  <tr
+                    key={row.id}
+                    className="hover:bg-slate-50/90 transition-colors"
+                  >
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <span className="inline-block px-2.5 py-0.5 rounded-md bg-slate-100 text-xs font-bold text-[#04132B]">
+                        {row.noReferensi}
+                      </span>
                     </td>
-                    <td className="py-3 px-3 text-center">
+                    <td className="py-3 px-4 text-center whitespace-nowrap">
                       <span
-                        className={`inline-block min-w-[64px] px-3 py-0.5 rounded-full text-xs font-semibold text-white ${
-                          isMasuk ? "bg-emerald-500" : "bg-red-500"
+                        className={`inline-block min-w-[70px] px-3 py-0.5 rounded-full text-xs font-bold ${
+                          isMasuk
+                            ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                            : "bg-red-50 text-red-700 ring-1 ring-red-200"
                         }`}
                       >
                         {row.jenis}
                       </span>
                     </td>
-                    <td className="py-3 px-3 text-center text-slate-600 whitespace-nowrap">
+                    <td className="py-3 px-4 text-center text-slate-600 whitespace-nowrap">
                       {row.tanggal}
                     </td>
-                    <td className="py-3 px-3 font-medium text-slate-800">
-                      {row.itemQty}
+                    <td className="py-3 px-4">
+                      <div className="font-semibold text-[#04132B]">
+                        {row.itemQty}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {row.detailItem}
+                      </div>
                     </td>
-                    <td className="py-3 px-3 text-center font-semibold text-[#04132B] whitespace-nowrap">
+                    <td className="py-3 px-4 text-center font-semibold text-[#04132B] whitespace-nowrap">
                       {row.petugas}
                     </td>
-                    <td className="py-3 pl-3 text-right whitespace-nowrap">
+                    <td className="py-3 px-4 text-center whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => setActiveBukti(row)}
-                        className={`px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
-                          row.isPrimaryAction
-                            ? "border border-[#FF7A1A] text-[#FF7A1A] bg-white hover:bg-orange-50"
-                            : "border border-amber-300 text-amber-500 bg-white hover:bg-amber-50"
-                        }`}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition cursor-pointer bg-slate-50 hover:bg-[#04132B] text-[#04132B] hover:text-white ring-1 ring-slate-200"
                       >
-                        {row.isPrimaryAction ? "Cetak Bukti" : "Lihat Bukti"}
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>Lihat Bukti</span>
                       </button>
                     </td>
                   </tr>

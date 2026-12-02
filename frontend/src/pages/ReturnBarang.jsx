@@ -1,133 +1,53 @@
 import { useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
-
-const katalogBarangReturn = [
-  {
-    sku: "KMP-002",
-    nama: "Kampas Rem",
-    satuan: "Set",
-    pihakDefault: "PT Suku cadang utama",
-  },
-  {
-    sku: "OLI-001",
-    nama: "Oli Mesin Matic",
-    satuan: "Btl",
-    pihakDefault: "PT Nusantara Oli",
-  },
-  {
-    sku: "VBL-004",
-    nama: "V-Belt",
-    satuan: "Set",
-    pihakDefault: "CV Motor Mandiri",
-  },
-  {
-    sku: "BSI-003",
-    nama: "Busi NGK",
-    satuan: "Set",
-    pihakDefault: "CV Sukses Jaya",
-  },
-];
+import { useInventory } from "../context/useInventory";
 
 const daftarPihakReturn = [
-  "PT Suku cadang utama",
+  "PT Suku Cadang Utama",
   "CV Sukses Jaya",
   "PT Nusantara Oli",
   "CV Motor Mandiri",
 ];
 
-const initialRiwayatReturn = [
-  {
-    id: 1,
-    kodeReturn: "RTN-20261130-01",
-    item: "Kampas Rem",
-    qty: "1 Set",
-    kondisi: "Layak Jual",
-    tanggal: "30 Nov 2026",
-    status: "Berhasil",
-  },
-  {
-    id: 2,
-    kodeReturn: "RTN-20261130-02",
-    item: "Oli Mesin Matic",
-    qty: "2 Btl",
-    kondisi: "Rusak/Cacat",
-    tanggal: "30 Nov 2026",
-    status: "Diproses",
-  },
-  {
-    id: 3,
-    kodeReturn: "RTN-20261130-03",
-    item: "Kampas Rem",
-    qty: "3 Set",
-    kondisi: "Layak Jual",
-    tanggal: "30 Nov 2026",
-    status: "Berhasil",
-  },
-  {
-    id: 4,
-    kodeReturn: "RTN-20261130-04",
-    item: "V-Belt",
-    qty: "1 Set",
-    kondisi: "Layak Jual",
-    tanggal: "30 Nov 2026",
-    status: "Berhasil",
-  },
-];
-
-const formatTanggalIndo = (isoDate) => {
-  if (!isoDate) return "30 Nov 2026";
-  const parts = isoDate.split("-");
-  if (parts.length !== 3) return isoDate;
-  const bulanMap = {
-    "01": "Jan",
-    "02": "Feb",
-    "03": "Mar",
-    "04": "Apr",
-    "05": "Mei",
-    "06": "Jun",
-    "07": "Jul",
-    "08": "Agu",
-    "09": "Sep",
-    10: "Okt",
-    11: "Nov",
-    12: "Des",
-  };
-  const tahun = parts[0];
-  const bulan = bulanMap[parts[1]] || parts[1];
-  const hari = String(Number(parts[2]) || parts[2]);
-  return `${hari} ${bulan} ${tahun}`;
-};
-
 const getKondisiBadgeClass = (kondisi) => {
   if (kondisi === "Rusak/Cacat") {
-    return "bg-red-500 text-white";
+    return "bg-red-50 text-red-700 ring-1 ring-red-200";
   }
-  return "bg-emerald-500 text-white";
+  return "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200";
 };
 
 const getStatusBadgeClass = (status) => {
   if (status === "Diproses") {
-    return "bg-[#FF7A1A] text-white";
+    return "bg-orange-50 text-[#d9620c] ring-1 ring-orange-200";
   }
-  return "bg-emerald-500 text-white";
+  return "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200";
 };
 
 export default function ReturnBarang() {
+  const { barangList, returnHistory, prosesReturnBarang } = useInventory();
+
   const [noReferensi, setNoReferensi] = useState("TRX-IN-20261201-01");
-  const [pihakTerkait, setPihakTerkait] = useState("PT Suku cadang utama");
+  const [pihakTerkait, setPihakTerkait] = useState("PT Suku Cadang Utama");
   const [tanggal, setTanggal] = useState("2026-12-01");
-  const [selectedSku, setSelectedSku] = useState(katalogBarangReturn[0].sku);
+  const [selectedSku, setSelectedSku] = useState(
+    barangList[0]?.sku || "KMP-002",
+  );
   const [kondisiBarang, setKondisiBarang] = useState("Layak Jual");
-  const [jumlahReturn, setJumlahReturn] = useState(25);
-  const [catatan, setCatatan] = useState("Restock Bulanan dari supplier");
-  const [riwayatRows, setRiwayatRows] = useState(initialRiwayatReturn);
+  const [jumlahReturn, setJumlahReturn] = useState(2);
+  const [catatan, setCatatan] = useState("Pengembalian suku cadang");
 
   const selectedBarang = useMemo(
     () =>
-      katalogBarangReturn.find((item) => item.sku === selectedSku) ||
-      katalogBarangReturn[0],
-    [selectedSku],
+      barangList.find((item) => item.sku === selectedSku) ||
+      barangList[0] || {
+        sku: "KMP-002",
+        nama: "Kampas Rem Depan Vario",
+        satuan: "Set",
+        stokLayak: 0,
+        stokRusak: 0,
+      },
+    [barangList, selectedSku],
   );
 
   const handleProsesReturn = (e) => {
@@ -138,26 +58,26 @@ export default function ReturnBarang() {
       return;
     }
 
-    const nextSeq = String(riwayatRows.length + 1).padStart(2, "0");
-    const tanggalCompact = (tanggal || "2026-12-01").replaceAll("-", "");
-    const kodeBaru = `RTN-${tanggalCompact}-${nextSeq}`;
+    const hasilReturn = prosesReturnBarang({
+      noReferensi,
+      pihakTerkait,
+      tanggal,
+      sku: selectedBarang.sku,
+      kondisiBarang,
+      jumlahReturn: qtyAngka,
+      catatan,
+    });
+
+    if (!hasilReturn) {
+      toast.error("Data barang return tidak valid.");
+      return;
+    }
+
     const isLayak = kondisiBarang === "Layak Jual";
-
-    const itemBaru = {
-      id: Date.now(),
-      kodeReturn: kodeBaru,
-      item: selectedBarang.nama,
-      qty: `${qtyAngka} ${selectedBarang.satuan}`,
-      kondisi: isLayak ? "Layak Jual" : "Rusak/Cacat",
-      tanggal: formatTanggalIndo(tanggal),
-      status: isLayak ? "Berhasil" : "Diproses",
-    };
-
-    setRiwayatRows((prev) => [itemBaru, ...prev]);
     toast.success(
       isLayak
-        ? `Return ${selectedBarang.nama} (+${qtyAngka} ${selectedBarang.satuan}) dicatat ke stok layak jual.`
-        : `Return ${selectedBarang.nama} (${qtyAngka} ${selectedBarang.satuan}) dipisahkan ke kategori rusak/karantina.`,
+        ? `Return ${hasilReturn.kodeReturn} (${selectedBarang.nama} +${qtyAngka} ${selectedBarang.satuan}) dicatat ke stok layak jual.`
+        : `Return ${hasilReturn.kodeReturn} (${selectedBarang.nama} ${qtyAngka} ${selectedBarang.satuan}) dipisahkan ke kategori rusak/karantina.`,
     );
   };
 
@@ -173,10 +93,10 @@ export default function ReturnBarang() {
 
           <form onSubmit={handleProsesReturn} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* No. Transaksi / Referensi */}
+              {/* No. Referensi Transaksi */}
               <div>
                 <label className="block text-xs font-bold text-[#04132B] mb-1.5">
-                  No. Transaksi
+                  No. Referensi Transaksi
                 </label>
                 <input
                   type="text"
@@ -211,11 +131,11 @@ export default function ReturnBarang() {
                   Pilih Suku Cadang
                 </label>
                 <select
-                  value={selectedSku}
+                  value={selectedBarang.sku}
                   onChange={(e) => setSelectedSku(e.target.value)}
                   className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs sm:text-sm font-semibold text-[#04132B] focus:outline-none focus:border-[#FF7A1A]"
                 >
-                  {katalogBarangReturn.map((item) => (
+                  {barangList.map((item) => (
                     <option key={item.sku} value={item.sku}>
                       {item.nama} ({item.sku})
                     </option>
@@ -252,38 +172,37 @@ export default function ReturnBarang() {
                 />
               </div>
 
-              {/* Tanggal & Catatan */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-[#04132B] mb-1.5">
-                    Tanggal
-                  </label>
-                  <input
-                    type="date"
-                    value={tanggal}
-                    onChange={(e) => setTanggal(e.target.value)}
-                    className="w-full px-2.5 py-2 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-[#04132B] focus:outline-none focus:border-[#FF7A1A]"
-                  />
-                </div>
+              {/* Tanggal */}
+              <div>
+                <label className="block text-xs font-bold text-[#04132B] mb-1.5">
+                  Tanggal
+                </label>
+                <input
+                  type="date"
+                  value={tanggal}
+                  onChange={(e) => setTanggal(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs sm:text-sm font-semibold text-[#04132B] focus:outline-none focus:border-[#FF7A1A]"
+                />
+              </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-[#04132B] mb-1.5">
-                    Catatan
-                  </label>
-                  <input
-                    type="text"
-                    value={catatan}
-                    onChange={(e) => setCatatan(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-xs sm:text-sm font-medium text-[#04132B] focus:outline-none focus:border-[#FF7A1A]"
-                  />
-                </div>
+              {/* Catatan */}
+              <div className="md:col-span-2">
+                <label className="block text-xs font-bold text-[#04132B] mb-1.5">
+                  Catatan
+                </label>
+                <input
+                  type="text"
+                  value={catatan}
+                  onChange={(e) => setCatatan(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs sm:text-sm font-medium text-[#04132B] focus:outline-none focus:border-[#FF7A1A]"
+                />
               </div>
             </div>
 
             <div className="pt-2 flex justify-end">
               <button
                 type="submit"
-                className="bg-[#FF7A1A] hover:bg-[#e5680e] active:scale-[0.995] text-white font-bold text-xs sm:text-sm px-6 py-2.5 rounded-lg shadow-xs transition cursor-pointer"
+                className="bg-[#FF7A1A] hover:bg-[#e5680e] active:scale-[0.995] text-white font-bold text-xs sm:text-sm px-6 py-2.5 rounded-xl shadow-xs transition cursor-pointer"
               >
                 Proses Return
               </button>
@@ -295,7 +214,7 @@ export default function ReturnBarang() {
         <div className="xl:col-span-4 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70 flex flex-col justify-between gap-4">
           <div className="space-y-3.5">
             <h2 className="text-sm sm:text-base font-bold text-[#04132B]">
-              Ringkasan Stok terdampak
+              Ringkasan Stok Terdampak
             </h2>
 
             <p className="text-xs font-bold text-[#04132B]">
@@ -373,49 +292,59 @@ export default function ReturnBarang() {
 
       {/* Baris Bawah: Riwayat Return Barang */}
       <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70">
-        <h2 className="text-sm sm:text-base font-bold text-[#04132B] mb-3">
-          Riwayat Return Barang
-        </h2>
+        <div className="flex items-center justify-between gap-3 mb-3.5">
+          <h2 className="text-sm sm:text-base font-bold text-[#04132B]">
+            Riwayat Return Barang
+          </h2>
+          <span className="text-xs text-slate-500">
+            {returnHistory.length} return tercatat
+          </span>
+        </div>
 
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto rounded-xl border border-slate-200/70">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 text-xs font-bold text-[#04132B]">
-                <th className="py-2.5 pr-3">Kode return</th>
-                <th className="py-2.5 px-3 text-center">Item</th>
-                <th className="py-2.5 px-3 text-center">Qty</th>
-                <th className="py-2.5 px-3 text-center">Kondisi</th>
-                <th className="py-2.5 px-3 text-center">Tanggal</th>
-                <th className="py-2.5 pl-3 text-center">Status</th>
+              <tr className="bg-slate-50/90 border-b border-slate-200/70 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                <th className="py-3 px-4">Kode Return</th>
+                <th className="py-3 px-4">Item</th>
+                <th className="py-3 px-4 text-center">Qty</th>
+                <th className="py-3 px-4 text-center">Kondisi</th>
+                <th className="py-3 px-4 text-center">Tanggal</th>
+                <th className="py-3 px-4 text-center">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs sm:text-sm text-slate-700">
-              {riwayatRows.map((row) => (
-                <tr key={row.id} className="hover:bg-slate-50/80 transition">
-                  <td className="py-3 pr-3 font-bold text-[#04132B] whitespace-nowrap">
-                    {row.kodeReturn}
+              {returnHistory.map((row) => (
+                <tr
+                  key={row.id}
+                  className="hover:bg-slate-50/90 transition-colors"
+                >
+                  <td className="py-3 px-4 whitespace-nowrap">
+                    <span className="inline-block px-2.5 py-0.5 rounded-md bg-slate-100 text-xs font-bold text-[#04132B]">
+                      {row.kodeReturn}
+                    </span>
                   </td>
-                  <td className="py-3 px-3 text-center font-medium text-slate-800">
+                  <td className="py-3 px-4 font-semibold text-[#04132B]">
                     {row.item}
                   </td>
-                  <td className="py-3 px-3 text-center font-medium text-slate-700 whitespace-nowrap">
+                  <td className="py-3 px-4 text-center font-bold text-[#04132B] whitespace-nowrap">
                     {row.qty}
                   </td>
-                  <td className="py-3 px-3 text-center whitespace-nowrap">
+                  <td className="py-3 px-4 text-center whitespace-nowrap">
                     <span
-                      className={`inline-block min-w-[82px] px-3 py-0.5 rounded-full text-xs font-semibold ${getKondisiBadgeClass(
+                      className={`inline-block min-w-[86px] px-3 py-0.5 rounded-full text-xs font-bold ${getKondisiBadgeClass(
                         row.kondisi,
                       )}`}
                     >
                       {row.kondisi}
                     </span>
                   </td>
-                  <td className="py-3 px-3 text-center font-medium text-slate-700 whitespace-nowrap">
+                  <td className="py-3 px-4 text-center text-slate-600 whitespace-nowrap">
                     {row.tanggal}
                   </td>
-                  <td className="py-3 pl-3 text-center whitespace-nowrap">
+                  <td className="py-3 px-4 text-center whitespace-nowrap">
                     <span
-                      className={`inline-block min-w-[74px] px-3 py-0.5 rounded-full text-xs font-semibold ${getStatusBadgeClass(
+                      className={`inline-block min-w-[78px] px-3 py-0.5 rounded-full text-xs font-bold ${getStatusBadgeClass(
                         row.status,
                       )}`}
                     >

@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { Search, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Search, X, Pencil } from "lucide-react";
 import { toast } from "sonner";
 
 const initialBarangRows = [
@@ -8,7 +8,7 @@ const initialBarangRows = [
     sku: "KMP-002",
     nama: "Kampas Rem Depan Vario",
     tipeMotor: "Matic",
-    supplier: "2.5 Unit",
+    supplier: "PT Astra Otoparts",
     stokLayak: 5,
     stokRusak: 0,
     batasMin: 5,
@@ -19,7 +19,7 @@ const initialBarangRows = [
     sku: "OLI-001",
     nama: "Oli MPX2 0.8L",
     tipeMotor: "Matic",
-    supplier: "2.0 Unit",
+    supplier: "PT AHM Oil",
     stokLayak: 8,
     stokRusak: 1,
     batasMin: 5,
@@ -30,7 +30,7 @@ const initialBarangRows = [
     sku: "BSI-003",
     nama: "Busi NGK",
     tipeMotor: "Universal",
-    supplier: "2.4 Unit",
+    supplier: "PT NGK Busi Indonesia",
     stokLayak: 12,
     stokRusak: 2,
     batasMin: 5,
@@ -41,7 +41,7 @@ const initialBarangRows = [
     sku: "BSI-002",
     nama: "Busi",
     tipeMotor: "Universal",
-    supplier: "2.5 Unit",
+    supplier: "PT Denso Sales",
     stokLayak: 10,
     stokRusak: 0,
     batasMin: 5,
@@ -52,7 +52,7 @@ const initialBarangRows = [
     sku: "OLI-004",
     nama: "Oli Gardan Gear Matic",
     tipeMotor: "Matic",
-    supplier: "2.2 Unit",
+    supplier: "PT AHM Oil",
     stokLayak: 10,
     stokRusak: 3,
     batasMin: 5,
@@ -63,7 +63,7 @@ const initialBarangRows = [
     sku: "RNT-001",
     nama: "Rantai & Gear Set Sport",
     tipeMotor: "Sport",
-    supplier: "1.8 Unit",
+    supplier: "PT Indoprima Gemilang",
     stokLayak: 10,
     stokRusak: 1,
     batasMin: 5,
@@ -72,20 +72,20 @@ const initialBarangRows = [
   {
     id: 7,
     sku: "KMP-005",
-    nama: "Kampas Rem Belakang Sport",
-    tipeMotor: "Sport",
-    supplier: "2.1 Unit",
+    nama: "Kampas Rem Belakang Bebek",
+    tipeMotor: "Bebek",
+    supplier: "PT Astra Otoparts",
     stokLayak: 10,
     stokRusak: 4,
     batasMin: 5,
-    satuan: "Btl",
+    satuan: "Set",
   },
   {
     id: 8,
     sku: "FLT-002",
     nama: "Filter Udara Racing",
     tipeMotor: "Sport",
-    supplier: "2.5 Unit",
+    supplier: "PT Sakura Filter",
     stokLayak: 10,
     stokRusak: 2,
     batasMin: 5,
@@ -93,13 +93,65 @@ const initialBarangRows = [
   },
 ];
 
-const tipeFilters = ["Semua Tipe", "Matic", "Sport"];
+const tipeOptions = ["Matic", "Bebek", "Sport", "Universal"];
+const tipeFilters = ["Semua Tipe", ...tipeOptions];
+
+const getTipeBadge = (tipe) => {
+  switch (tipe) {
+    case "Matic":
+      return "bg-orange-50 text-[#d9620c] ring-1 ring-orange-200";
+    case "Bebek":
+      return "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200";
+    case "Sport":
+      return "bg-slate-100 text-[#04132B] ring-1 ring-slate-200";
+    default:
+      return "bg-sky-50 text-sky-700 ring-1 ring-sky-200";
+  }
+};
+
+const getStokStatus = (stokLayak, batasMin) => {
+  if (stokLayak <= batasMin) {
+    return {
+      label: "Kritis",
+      badgeClass: "bg-red-50 text-red-700 ring-1 ring-red-200",
+      textClass: "text-red-600",
+    };
+  }
+  if (stokLayak <= batasMin + 3) {
+    return {
+      label: "Menipis",
+      badgeClass: "bg-amber-50 text-amber-800 ring-1 ring-amber-200",
+      textClass: "text-amber-700",
+    };
+  }
+  return {
+    label: "Aman",
+    badgeClass: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200",
+    textClass: "text-[#04132B]",
+  };
+};
 
 export default function DataBarang() {
   const [barangRows, setBarangRows] = useState(initialBarangRows);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTipe, setSelectedTipe] = useState("Semua Tipe");
   const [editingItem, setEditingItem] = useState(null);
+
+  useEffect(() => {
+    if (!editingItem) return;
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        setEditingItem(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [editingItem]);
+
+  const supplierOptions = useMemo(
+    () => Array.from(new Set(barangRows.map((item) => item.supplier))),
+    [barangRows],
+  );
 
   const filteredRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -117,6 +169,28 @@ export default function DataBarang() {
     });
   }, [barangRows, searchQuery, selectedTipe]);
 
+  const summary = useMemo(() => {
+    const totalUnitLayak = barangRows.reduce(
+      (sum, item) => sum + item.stokLayak,
+      0,
+    );
+    const kritisCount = barangRows.filter(
+      (item) => item.stokLayak <= item.batasMin,
+    ).length;
+    const menipisCount = barangRows.filter(
+      (item) =>
+        item.stokLayak > item.batasMin && item.stokLayak <= item.batasMin + 3,
+    ).length;
+
+    return {
+      totalSku: barangRows.length,
+      totalUnitLayak,
+      kritisCount,
+      menipisCount,
+      perhatianCount: kritisCount + menipisCount,
+    };
+  }, [barangRows]);
+
   const handleOpenEdit = (item) => {
     setEditingItem({ ...item });
   };
@@ -125,13 +199,20 @@ export default function DataBarang() {
     e.preventDefault();
     if (!editingItem) return;
 
+    const namaFinal = editingItem.nama.trim();
+    if (!namaFinal) {
+      toast.error("Nama barang tidak boleh kosong.");
+      return;
+    }
+
     setBarangRows((prev) =>
       prev.map((row) =>
         row.id === editingItem.id
           ? {
               ...row,
-              nama: editingItem.nama.trim() || row.nama,
+              nama: namaFinal,
               tipeMotor: editingItem.tipeMotor,
+              supplier: editingItem.supplier.trim() || row.supplier,
               stokLayak: Math.max(0, Number(editingItem.stokLayak) || 0),
               stokRusak: Math.max(0, Number(editingItem.stokRusak) || 0),
               batasMin: Math.max(0, Number(editingItem.batasMin) || 0),
@@ -146,14 +227,14 @@ export default function DataBarang() {
   return (
     <div className="space-y-4">
       {/* Baris Filter: Pencarian + Tombol Tipe Motor */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div className="relative w-full sm:w-64">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search"
+            placeholder="Cari SKU, nama, atau supplier..."
             aria-label="Cari barang atau SKU"
             className="w-full pl-9 pr-4 py-1.5 rounded-full bg-white border border-slate-200 text-xs sm:text-sm text-slate-700 placeholder-slate-400 shadow-2xs focus:outline-none focus:border-[#FF7A1A] focus:ring-3 focus:ring-[#FF7A1A]/15 transition"
           />
@@ -169,7 +250,7 @@ export default function DataBarang() {
                 onClick={() => setSelectedTipe(tipe)}
                 className={`px-4 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
                   isActive
-                    ? "bg-[#CBD0D8] text-[#04132B] shadow-2xs"
+                    ? "bg-[#04132B] text-white shadow-2xs"
                     : "bg-white text-[#04132B] border border-slate-200 hover:bg-slate-50"
                 }`}
               >
@@ -187,9 +268,11 @@ export default function DataBarang() {
             Total Suku Cadang
           </p>
           <p className="text-3xl font-extrabold tracking-tight my-1.5">
-            128 SKU
+            {summary.totalSku} SKU
           </p>
-          <p className="text-xs text-slate-300">1.420 Unit Layak Jual</p>
+          <p className="text-xs text-slate-300">
+            {summary.totalUnitLayak} Unit Layak Jual
+          </p>
         </div>
 
         <div className="bg-[#FF7A1A] text-white rounded-2xl p-5 shadow-sm flex flex-col justify-between min-h-[120px]">
@@ -197,9 +280,11 @@ export default function DataBarang() {
             Stok Kritis & Menipis
           </p>
           <p className="text-3xl font-extrabold tracking-tight my-1.5">
-            6 Item
+            {summary.perhatianCount} Item
           </p>
-          <p className="text-xs text-white/90">2 Kritis • 4 Menipis</p>
+          <p className="text-xs text-white/90">
+            {summary.kritisCount} Kritis • {summary.menipisCount} Menipis
+          </p>
         </div>
 
         <div className="bg-[#DCDFE4] text-[#04132B] rounded-2xl p-5 shadow-sm flex flex-col justify-between min-h-[120px]">
@@ -212,7 +297,7 @@ export default function DataBarang() {
           <p className="text-xs text-slate-600">14 Transaksi Restock</p>
         </div>
 
-        <div className="bg-[#E5E7EB] text-[#04132B] rounded-2xl p-5 shadow-sm flex flex-col justify-between min-h-[120px]">
+        <div className="bg-white text-[#04132B] rounded-2xl p-5 shadow-sm flex flex-col justify-between min-h-[120px]">
           <p className="text-xs font-medium text-slate-700">
             Barang Keluar (30 Hari)
           </p>
@@ -225,22 +310,27 @@ export default function DataBarang() {
 
       {/* Baris 2: Tabel Data Barang */}
       <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70">
-        <h2 className="text-sm sm:text-base font-bold text-[#04132B] mb-3">
-          Tabel Prediksi Kebutuhan Stok & Rekomendasi restock
-        </h2>
+        <div className="flex items-center justify-between gap-3 mb-3.5">
+          <h2 className="text-sm sm:text-base font-bold text-[#04132B]">
+            Daftar Data Suku Cadang
+          </h2>
+          <span className="text-xs text-slate-500">
+            Menampilkan {filteredRows.length} dari {barangRows.length} SKU
+          </span>
+        </div>
 
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto rounded-xl border border-slate-200/70">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 text-xs font-bold text-[#04132B]">
-                <th className="py-2.5 pr-4">Kode SKU</th>
-                <th className="py-2.5 px-4">Nama Barang</th>
-                <th className="py-2.5 px-4 text-center">Tipe Motor</th>
-                <th className="py-2.5 px-4 text-center">Supplier</th>
-                <th className="py-2.5 px-4 text-center">Stok Layak</th>
-                <th className="py-2.5 px-4 text-center">Stok Rusak</th>
-                <th className="py-2.5 px-4 text-center">Batas Min</th>
-                <th className="py-2.5 pl-4 text-right">Aksi</th>
+              <tr className="bg-slate-50/90 border-b border-slate-200/70 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                <th className="py-3 px-4">Kode SKU</th>
+                <th className="py-3 px-4">Nama Barang</th>
+                <th className="py-3 px-4 text-center">Tipe Motor</th>
+                <th className="py-3 px-4">Supplier</th>
+                <th className="py-3 px-4 text-center">Stok Layak</th>
+                <th className="py-3 px-4 text-center">Stok Rusak</th>
+                <th className="py-3 px-4 text-center">Batas Min</th>
+                <th className="py-3 px-4 text-center">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs sm:text-sm text-slate-700">
@@ -248,48 +338,80 @@ export default function DataBarang() {
                 <tr>
                   <td
                     colSpan={8}
-                    className="py-6 text-center text-xs sm:text-sm text-slate-500"
+                    className="py-8 text-center text-xs sm:text-sm text-slate-500"
                   >
                     Tidak ada data barang yang cocok dengan filter saat ini.
                   </td>
                 </tr>
               ) : (
-                filteredRows.map((row) => (
-                  <tr key={row.id} className="hover:bg-slate-50/80 transition">
-                    <td className="py-3 pr-4 font-bold text-[#04132B]">
-                      {row.sku}
-                    </td>
-                    <td className="py-3 px-4 font-medium text-slate-800">
-                      {row.nama}
-                    </td>
-                    <td className="py-3 px-4 text-center font-semibold text-[#04132B]">
-                      {row.tipeMotor}
-                    </td>
-                    <td className="py-3 px-4 text-center font-semibold text-[#04132B]">
-                      {row.supplier}
-                    </td>
-                    <td className="py-3 px-4 text-center font-semibold text-[#04132B]">
-                      {row.stokLayak} {row.satuan}
-                    </td>
-                    <td className="py-3 px-4 text-center text-slate-700">
-                      {row.stokRusak > 0
-                        ? `${row.stokRusak} ${row.satuan}`
-                        : "0"}
-                    </td>
-                    <td className="py-3 px-4 text-center font-semibold text-[#04132B]">
-                      {row.batasMin} {row.satuan}
-                    </td>
-                    <td className="py-3 pl-4 text-right">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEdit(row)}
-                        className="font-semibold text-[#FF7A1A] hover:text-[#e5680e] hover:underline transition cursor-pointer"
-                      >
-                        Edit
-                      </button>
-                    </td>
-                  </tr>
-                ))
+                filteredRows.map((row) => {
+                  const stokStatus = getStokStatus(row.stokLayak, row.batasMin);
+                  return (
+                    <tr
+                      key={row.id}
+                      className="hover:bg-slate-50/90 transition-colors"
+                    >
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span className="inline-block px-2.5 py-0.5 rounded-md bg-slate-100 text-xs font-bold text-[#04132B]">
+                          {row.sku}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 font-semibold text-[#04132B]">
+                        {row.nama}
+                      </td>
+                      <td className="py-3 px-4 text-center whitespace-nowrap">
+                        <span
+                          className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold ${getTipeBadge(
+                            row.tipeMotor,
+                          )}`}
+                        >
+                          {row.tipeMotor}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-slate-600 whitespace-nowrap">
+                        {row.supplier}
+                      </td>
+                      <td className="py-3 px-4 text-center whitespace-nowrap">
+                        <div className="inline-flex flex-col items-center gap-1">
+                          <span className={`font-bold ${stokStatus.textClass}`}>
+                            {row.stokLayak} {row.satuan}
+                          </span>
+                          <span
+                            className={`px-2 py-0.2 rounded-full text-[10px] font-bold ${stokStatus.badgeClass}`}
+                          >
+                            {stokStatus.label}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 text-center whitespace-nowrap">
+                        <span
+                          className={`font-semibold ${
+                            row.stokRusak > 0
+                              ? "text-amber-700"
+                              : "text-slate-400"
+                          }`}
+                        >
+                          {row.stokRusak > 0
+                            ? `${row.stokRusak} ${row.satuan}`
+                            : "0"}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-center font-semibold text-slate-600 whitespace-nowrap">
+                        {row.batasMin} {row.satuan}
+                      </td>
+                      <td className="py-3 px-4 text-center whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEdit(row)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-orange-50 hover:bg-[#FF7A1A] text-[#d9620c] hover:text-white font-semibold text-xs transition cursor-pointer"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          <span>Edit</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -298,15 +420,21 @@ export default function DataBarang() {
 
       {/* Modal Edit Barang */}
       {editingItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
-          <div className="bg-white rounded-2xl w-full max-w-md p-5 shadow-xl border border-slate-200">
+        <div
+          onClick={() => setEditingItem(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[1px]"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl w-full max-w-md p-5 shadow-xl border border-slate-200"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
                 <h3 className="text-base font-bold text-[#04132B]">
                   Edit Barang ({editingItem.sku})
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Perbarui stok layak, stok rusak, atau batas minimum
+                  Perbarui detail barang, supplier, atau batas stok
                 </p>
               </div>
               <button
@@ -324,7 +452,7 @@ export default function DataBarang() {
               className="mt-4 space-y-3 text-xs sm:text-sm"
             >
               <div>
-                <label className="block font-medium text-slate-700 mb-1">
+                <label className="block font-semibold text-[#04132B] mb-1">
                   Nama Barang
                 </label>
                 <input
@@ -333,33 +461,60 @@ export default function DataBarang() {
                   onChange={(e) =>
                     setEditingItem({ ...editingItem, nama: e.target.value })
                   }
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-slate-800 focus:outline-none focus:border-[#FF7A1A]"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-slate-800 focus:outline-none focus:border-[#FF7A1A]"
                 />
               </div>
 
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">
-                  Tipe Motor
-                </label>
-                <select
-                  value={editingItem.tipeMotor}
-                  onChange={(e) =>
-                    setEditingItem({
-                      ...editingItem,
-                      tipeMotor: e.target.value,
-                    })
-                  }
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-slate-800 bg-white focus:outline-none focus:border-[#FF7A1A]"
-                >
-                  <option value="Matic">Matic</option>
-                  <option value="Sport">Sport</option>
-                  <option value="Universal">Universal</option>
-                </select>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-[#04132B] mb-1">
+                    Tipe Motor
+                  </label>
+                  <select
+                    value={editingItem.tipeMotor}
+                    onChange={(e) =>
+                      setEditingItem({
+                        ...editingItem,
+                        tipeMotor: e.target.value,
+                      })
+                    }
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-slate-800 bg-white focus:outline-none focus:border-[#FF7A1A]"
+                  >
+                    {tipeOptions.map((tipe) => (
+                      <option key={tipe} value={tipe}>
+                        {tipe}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-[#04132B] mb-1">
+                    Supplier
+                  </label>
+                  <input
+                    type="text"
+                    list="data-barang-supplier-options"
+                    value={editingItem.supplier}
+                    onChange={(e) =>
+                      setEditingItem({
+                        ...editingItem,
+                        supplier: e.target.value,
+                      })
+                    }
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-slate-800 focus:outline-none focus:border-[#FF7A1A]"
+                  />
+                  <datalist id="data-barang-supplier-options">
+                    {supplierOptions.map((sup) => (
+                      <option key={sup} value={sup} />
+                    ))}
+                  </datalist>
+                </div>
               </div>
 
               <div className="grid grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">
+                  <label className="block font-semibold text-[#04132B] mb-1">
                     Stok Layak
                   </label>
                   <input
@@ -372,11 +527,11 @@ export default function DataBarang() {
                         stokLayak: e.target.value,
                       })
                     }
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-slate-800 focus:outline-none focus:border-[#FF7A1A]"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-slate-800 focus:outline-none focus:border-[#FF7A1A]"
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">
+                  <label className="block font-semibold text-[#04132B] mb-1">
                     Stok Rusak
                   </label>
                   <input
@@ -389,11 +544,11 @@ export default function DataBarang() {
                         stokRusak: e.target.value,
                       })
                     }
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-slate-800 focus:outline-none focus:border-[#FF7A1A]"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-slate-800 focus:outline-none focus:border-[#FF7A1A]"
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">
+                  <label className="block font-semibold text-[#04132B] mb-1">
                     Batas Min
                   </label>
                   <input
@@ -406,7 +561,7 @@ export default function DataBarang() {
                         batasMin: e.target.value,
                       })
                     }
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-slate-800 focus:outline-none focus:border-[#FF7A1A]"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-slate-800 focus:outline-none focus:border-[#FF7A1A]"
                   />
                 </div>
               </div>

@@ -2,6 +2,14 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --accent-primary: #ff7a1a;
+  --accent-hover: #e5680e;
+  --accent-soft-bg: rgba(255, 122, 26, 0.14);
+  --accent-soft-text: #d9620c;
+  --accent-ring: rgba(255, 122, 26, 0.35);
+}
+
 @layer base {
   html,
   body,
@@ -23,5 +31,89 @@
       Roboto,
       sans-serif;
     -webkit-font-smoothing: antialiased;
+  }
+
+  html.dark,
+  html.dark body {
+    background-color: #0b1324;
+    color: #f1f5f9;
+  }
+}
+
+@layer utilities {
+  html.dark .bg-white {
+    background-color: #111c33;
+    color: #f1f5f9;
+  }
+
+  html.dark .bg-slate-50,
+  html.dark .bg-slate-50\/70,
+  html.dark .bg-slate-50\/80,
+  html.dark .bg-slate-50\/90 {
+    background-color: #16233d;
+  }
+
+  html.dark .bg-slate-100 {
+    background-color: #1e2d4a;
+  }
+
+  html.dark .bg-slate-200,
+  html.dark .bg-slate-200\/80 {
+    background-color: #27395c;
+  }
+
+  html.dark .bg-\[\#DCDFE4\],
+  html.dark .bg-\[\#D9DCE2\],
+  html.dark .bg-\[\#D5D8DE\] {
+    background-color: #1e2d4a;
+    color: #f1f5f9;
+  }
+
+  html.dark .text-\[\#04132B\],
+  html.dark .text-slate-800,
+  html.dark .text-slate-700 {
+    color: #e2e8f0;
+  }
+
+  html.dark .text-slate-600,
+  html.dark .text-slate-500 {
+    color: #94a3b8;
+  }
+
+  html.dark .border-slate-100,
+  html.dark .border-slate-200,
+  html.dark .border-slate-200\/70,
+  html.dark .border-slate-200\/80,
+  html.dark .border-slate-300 {
+    border-color: #263654;
+  }
+
+  html.dark input,
+  html.dark select,
+  html.dark textarea {
+    background-color: #0f192e;
+    color: #f8fafc;
+    border-color: #334669;
+  }
+
+  html[data-theme] .bg-\[\#FF7A1A\] {
+    background-color: var(--accent-primary);
+  }
+
+  html[data-theme] .hover\:bg-\[\#e5680e\]:hover {
+    background-color: var(--accent-hover);
+  }
+
+  html[data-theme] .text-\[\#FF7A1A\],
+  html[data-theme] .text-\[\#d9620c\] {
+    color: var(--accent-soft-text);
+  }
+
+  html[data-theme] .bg-orange-50 {
+    background-color: var(--accent-soft-bg);
+  }
+
+  html[data-theme] .focus\:border-\[\#FF7A1A\]:focus {
+    border-color: var(--accent-primary);
   }
 }

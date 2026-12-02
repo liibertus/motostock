@@ -1,0 +1,402 @@
+import { useState } from "react";
+import { NavLink, useNavigate, useLocation } from "react-router-dom";
+import {
+  LayoutGrid,
+  TrendingUp,
+  Package,
+  Users,
+  ShoppingBag,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Repeat,
+  FileText,
+  Receipt,
+  Settings,
+  LogOut,
+  Wrench,
+  X,
+  ChevronDown,
+} from "lucide-react";
+import logoMotoStock from "../../assets/logo-motostock.jpg";
+
+const navLinkClass = ({ isActive }) =>
+  `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition duration-200 ${
+    isActive
+      ? "bg-slate-600/75 text-white shadow-sm"
+      : "text-slate-200 hover:bg-white/10 hover:text-white"
+  }`;
+
+const subLinkClass = ({ isActive }) =>
+  `group flex items-center justify-between pl-4 pr-3 py-2 rounded-xl text-sm transition duration-200 ${
+    isActive
+      ? "bg-[#FF7A1A]/20 text-white font-semibold border-l-2 border-[#FF7A1A]"
+      : "text-slate-300 hover:bg-white/10 hover:text-white"
+  }`;
+
+function BrandLogo({ size = "lg" }) {
+  const boxClass =
+    size === "lg" ? "w-11 h-11 text-white shadow-sm" : "w-10 h-10 text-white";
+  const iconClass =
+    size === "lg" ? "w-5 h-5 text-[#FF7A1A]" : "w-4 h-4 text-[#FF7A1A]";
+
+  return (
+    <div
+      className={`${boxClass} rounded-full bg-[#04132B] flex items-center justify-center overflow-hidden shrink-0 ring-1 ring-white/15`}
+    >
+      {logoMotoStock ? (
+        <img
+          src={logoMotoStock}
+          alt="Logo MotoStock"
+          className="w-full h-full object-cover"
+        />
+      ) : (
+        <Wrench className={iconClass} />
+      )}
+    </div>
+  );
+}
+
+function DropdownPanel({ isOpen, children }) {
+  return (
+    <div
+      className={`grid transition-all duration-300 ease-out ${
+        isOpen
+          ? "grid-rows-[1fr] opacity-100 mt-1"
+          : "grid-rows-[0fr] opacity-0"
+      }`}
+    >
+      <div className="overflow-hidden">
+        <div className="ml-6 pl-2.5 border-l border-white/15 space-y-1 py-0.5">
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [manualOpenMenus, setManualOpenMenus] = useState({
+    transaksi: false,
+    laporan: false,
+  });
+
+  const isTransaksiRoute = location.pathname.startsWith("/transaksi");
+  const isLaporanRoute = location.pathname.startsWith("/laporan");
+
+  const isTransaksiOpen = isTransaksiRoute || manualOpenMenus.transaksi;
+  const isLaporanOpen = isLaporanRoute || manualOpenMenus.laporan;
+
+  const toggleMenu = (key) => {
+    if (key === "transaksi" && isTransaksiRoute) return;
+    if (key === "laporan" && isLaporanRoute) return;
+
+    setManualOpenMenus((prev) => ({
+      ...prev,
+      [key]: !prev[key],
+    }));
+  };
+
+  const handleLogout = () => {
+    if (onCloseMobileMenu) {
+      onCloseMobileMenu();
+    }
+    navigate("/login", { replace: true });
+  };
+
+  const navContent = (isMobile = false) => {
+    const closeIfMobile = () => {
+      if (isMobile && onCloseMobileMenu) {
+        onCloseMobileMenu();
+      }
+    };
+
+    return (
+      <nav className="space-y-1">
+        <NavLink
+          to="/dashboard"
+          onClick={closeIfMobile}
+          className={navLinkClass}
+        >
+          <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
+            <LayoutGrid className="w-4 h-4" />
+          </span>
+          <span>Dashboard</span>
+        </NavLink>
+
+        <NavLink
+          to="/forecasting"
+          onClick={closeIfMobile}
+          className={navLinkClass}
+        >
+          <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
+            <TrendingUp className="w-4 h-4" />
+          </span>
+          <span>Forecasting</span>
+        </NavLink>
+
+        <NavLink
+          to="/data-barang"
+          onClick={closeIfMobile}
+          className={navLinkClass}
+        >
+          <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
+            <Package className="w-4 h-4" />
+          </span>
+          <span>Data Barang</span>
+        </NavLink>
+
+        <NavLink
+          to="/data-supplier"
+          onClick={closeIfMobile}
+          className={navLinkClass}
+        >
+          <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
+            <Users className="w-4 h-4" />
+          </span>
+          <span>Data Supplier</span>
+        </NavLink>
+
+        {/* Dropdown Transaksi */}
+        <div className="pt-0.5">
+          <button
+            type="button"
+            onClick={() => toggleMenu("transaksi")}
+            aria-expanded={isTransaksiOpen}
+            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition duration-200 cursor-pointer ${
+              isTransaksiRoute
+                ? "bg-white/10 text-white"
+                : "text-slate-200 hover:bg-white/10 hover:text-white"
+            }`}
+          >
+            <span className="flex items-center gap-3">
+              <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
+                <ShoppingBag className="w-4 h-4" />
+              </span>
+              <span>Transaksi</span>
+            </span>
+            <ChevronDown
+              className={`w-4 h-4 text-slate-300 transition-transform duration-300 ${
+                isTransaksiOpen ? "rotate-180 text-[#FF7A1A]" : ""
+              }`}
+            />
+          </button>
+
+          <DropdownPanel isOpen={isTransaksiOpen}>
+            <NavLink
+              to="/transaksi/pembelian"
+              onClick={closeIfMobile}
+              className={subLinkClass}
+            >
+              {({ isActive }) => (
+                <>
+                  <span className="flex items-center gap-2.5">
+                    <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
+                      <ArrowDownToLine className="w-3.5 h-3.5" />
+                    </span>
+                    <span>Transaksi Pembelian</span>
+                  </span>
+                  {isActive && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
+                  )}
+                </>
+              )}
+            </NavLink>
+
+            <NavLink
+              to="/transaksi/penjualan"
+              onClick={closeIfMobile}
+              className={subLinkClass}
+            >
+              {({ isActive }) => (
+                <>
+                  <span className="flex items-center gap-2.5">
+                    <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
+                      <ArrowUpFromLine className="w-3.5 h-3.5" />
+                    </span>
+                    <span>Transaksi Penjualan</span>
+                  </span>
+                  {isActive && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
+                  )}
+                </>
+              )}
+            </NavLink>
+          </DropdownPanel>
+        </div>
+
+        <NavLink
+          to="/return-barang"
+          onClick={closeIfMobile}
+          className={navLinkClass}
+        >
+          <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
+            <Repeat className="w-4 h-4" />
+          </span>
+          <span>Return Barang</span>
+        </NavLink>
+
+        {/* Dropdown Laporan */}
+        <div className="pt-0.5">
+          <button
+            type="button"
+            onClick={() => toggleMenu("laporan")}
+            aria-expanded={isLaporanOpen}
+            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition duration-200 cursor-pointer ${
+              isLaporanRoute
+                ? "bg-white/10 text-white"
+                : "text-slate-200 hover:bg-white/10 hover:text-white"
+            }`}
+          >
+            <span className="flex items-center gap-3">
+              <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
+                <FileText className="w-4 h-4" />
+              </span>
+              <span>Laporan</span>
+            </span>
+            <ChevronDown
+              className={`w-4 h-4 text-slate-300 transition-transform duration-300 ${
+                isLaporanOpen ? "rotate-180 text-[#FF7A1A]" : ""
+              }`}
+            />
+          </button>
+
+          <DropdownPanel isOpen={isLaporanOpen}>
+            <NavLink
+              to="/laporan/pembelian"
+              onClick={closeIfMobile}
+              className={subLinkClass}
+            >
+              {({ isActive }) => (
+                <>
+                  <span className="flex items-center gap-2.5">
+                    <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
+                      <FileText className="w-3.5 h-3.5" />
+                    </span>
+                    <span>Laporan Pembelian</span>
+                  </span>
+                  {isActive && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
+                  )}
+                </>
+              )}
+            </NavLink>
+
+            <NavLink
+              to="/laporan/penjualan"
+              onClick={closeIfMobile}
+              className={subLinkClass}
+            >
+              {({ isActive }) => (
+                <>
+                  <span className="flex items-center gap-2.5">
+                    <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
+                      <FileText className="w-3.5 h-3.5" />
+                    </span>
+                    <span>Laporan Penjualan</span>
+                  </span>
+                  {isActive && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
+                  )}
+                </>
+              )}
+            </NavLink>
+          </DropdownPanel>
+        </div>
+
+        <NavLink
+          to="/bukti-transaksi"
+          onClick={closeIfMobile}
+          className={navLinkClass}
+        >
+          <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
+            <Receipt className="w-4 h-4" />
+          </span>
+          <span>Bukti Transaksi</span>
+        </NavLink>
+
+        <NavLink
+          to="/pengaturan"
+          onClick={closeIfMobile}
+          className={navLinkClass}
+        >
+          <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
+            <Settings className="w-4 h-4" />
+          </span>
+          <span>Pengaturan</span>
+        </NavLink>
+      </nav>
+    );
+  };
+
+  return (
+    <>
+      {/* Sidebar Desktop */}
+      <aside className="hidden lg:flex w-64 h-full shrink-0 bg-[#04132B] text-white rounded-3xl p-4 flex-col justify-between shadow-lg overflow-y-auto">
+        <div className="space-y-4">
+          <div className="flex items-center gap-3 pb-3.5 border-b border-white/15">
+            <BrandLogo size="lg" />
+            <span className="text-xl font-extrabold tracking-tight text-white">
+              MotoStock
+            </span>
+          </div>
+
+          {navContent(false)}
+        </div>
+
+        <div className="pt-4 mt-4 border-t border-white/10">
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full flex items-center justify-center gap-2.5 bg-[#FF7A1A] hover:bg-[#e5680e] text-white font-semibold text-sm py-2.5 px-4 rounded-xl shadow transition cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Logout</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Sidebar Mobile */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-black/40"
+            onClick={onCloseMobileMenu}
+          />
+          <aside className="relative z-10 w-64 max-w-[80vw] h-full bg-[#04132B] text-white rounded-r-3xl p-4 flex flex-col justify-between shadow-2xl overflow-y-auto">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between pb-3.5 border-b border-white/15">
+                <div className="flex items-center gap-2.5">
+                  <BrandLogo size="sm" />
+                  <span className="text-lg font-extrabold text-white">
+                    MotoStock
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={onCloseMobileMenu}
+                  className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10"
+                  aria-label="Tutup Menu"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {navContent(true)}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full flex items-center justify-center gap-2 bg-[#FF7A1A] hover:bg-[#e5680e] text-white font-semibold text-sm py-2.5 px-4 rounded-xl shadow transition cursor-pointer mt-4"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Logout</span>
+            </button>
+          </aside>
+        </div>
+      )}
+    </>
+  );
+}

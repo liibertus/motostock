@@ -8,33 +8,33 @@ import {
   CartesianGrid,
   Tooltip,
 } from "recharts";
-import { Disc, Droplets, Gauge, Search, X } from "lucide-react";
+import { Disc, Droplets, Gauge, Search, Eye, X } from "lucide-react";
 import { toast } from "sonner";
 
 const trenPengeluaranData = [
-  { periode: "Buek 1", utama: 230000, tambahan: 145000 },
-  { periode: "Buek 2", utama: 280000, tambahan: 248000 },
-  { periode: "Buek 3", utama: 230000, tambahan: 350000 },
-  { periode: "Buek 4", utama: 325000, tambahan: 132000 },
+  { periode: "Minggu 1", utama: 230000, tambahan: 145000 },
+  { periode: "Minggu 2", utama: 280000, tambahan: 248000 },
+  { periode: "Minggu 3", utama: 230000, tambahan: 350000 },
+  { periode: "Minggu 4", utama: 325000, tambahan: 132000 },
 ];
 
 const kategoriTerlaris = [
   {
     id: "matic",
     nama: "Matic",
-    ringkasan: "Total 4.28 Unit",
+    ringkasan: "Total 428 Unit",
     icon: Disc,
   },
   {
     id: "bebek",
     nama: "Bebek",
-    ringkasan: "Total 1.240.000",
+    ringkasan: "Total 124 Unit",
     icon: Droplets,
   },
   {
     id: "sport",
     nama: "Sport",
-    ringkasan: "Total 5.240.000",
+    ringkasan: "Total 524 Unit",
     icon: Gauge,
   },
 ];
@@ -48,7 +48,7 @@ const initialRiwayatPembelian = [
     totalItem: 38,
     totalNominal: "Rp 45.280.000",
     nominalAngka: 45280000,
-    statuses: ["Lunas", "Tempo"],
+    status: "Lunas",
     items: [
       {
         kode: "KMP-002",
@@ -72,7 +72,7 @@ const initialRiwayatPembelian = [
     totalItem: 24,
     totalNominal: "Rp 14.800.000",
     nominalAngka: 14800000,
-    statuses: ["Lunas"],
+    status: "Lunas",
     items: [
       {
         kode: "OLI-001",
@@ -90,7 +90,7 @@ const initialRiwayatPembelian = [
     totalItem: 16,
     totalNominal: "Rp 8.500.000",
     nominalAngka: 8500000,
-    statuses: ["Tempo"],
+    status: "Tempo",
     items: [
       {
         kode: "VBL-004",
@@ -104,9 +104,9 @@ const initialRiwayatPembelian = [
 
 const getStatusBadgeStyle = (status) => {
   if (status === "Lunas") {
-    return "bg-emerald-500 text-white";
+    return "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200";
   }
-  return "bg-lime-300 text-[#04132B]";
+  return "bg-amber-50 text-amber-800 ring-1 ring-amber-200";
 };
 
 export default function LaporanPembelian() {
@@ -133,7 +133,8 @@ export default function LaporanPembelian() {
         row.noInvoice.toLowerCase().includes(q) ||
         row.supplier.toLowerCase().includes(q) ||
         row.tanggal.toLowerCase().includes(q) ||
-        row.totalNominal.toLowerCase().includes(q);
+        row.totalNominal.toLowerCase().includes(q) ||
+        row.status.toLowerCase().includes(q);
       return matchSupplier && matchSearch;
     });
   }, [selectedSupplier, searchQuery]);
@@ -156,7 +157,7 @@ export default function LaporanPembelian() {
           `"${row.supplier}"`,
           row.totalItem,
           `"${row.totalNominal}"`,
-          `"${row.statuses.join(" / ")}"`,
+          `"${row.status}"`,
         ].join(","),
       ),
     ];
@@ -183,7 +184,7 @@ export default function LaporanPembelian() {
             value={periodeRange}
             onChange={(e) => setPeriodeRange(e.target.value)}
             aria-label="Rentang Tanggal"
-            className="w-44 sm:w-48 px-3.5 py-1.5 rounded-full bg-white border border-slate-200 text-xs font-semibold text-[#04132B] shadow-2xs focus:outline-none focus:border-[#FF7A1A]"
+            className="w-44 sm:w-48 px-3.5 py-1.5 rounded-full bg-white border border-slate-300 text-xs font-semibold text-[#04132B] shadow-2xs focus:outline-none focus:border-[#FF7A1A]"
           />
 
           <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#04132B]">
@@ -192,7 +193,7 @@ export default function LaporanPembelian() {
               value={selectedSupplier}
               onChange={(e) => setSelectedSupplier(e.target.value)}
               aria-label="Filter Supplier"
-              className="px-3.5 py-1.5 rounded-full bg-white border border-slate-200 text-xs font-semibold text-[#04132B] shadow-2xs focus:outline-none focus:border-[#FF7A1A] cursor-pointer"
+              className="px-3.5 py-1.5 rounded-full bg-white border border-slate-300 text-xs font-semibold text-[#04132B] shadow-2xs focus:outline-none focus:border-[#FF7A1A] cursor-pointer"
             >
               {supplierOptions.map((sup) => (
                 <option key={sup} value={sup}>
@@ -208,9 +209,9 @@ export default function LaporanPembelian() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search"
+              placeholder="Cari invoice / supplier..."
               aria-label="Cari invoice atau supplier"
-              className="w-full pl-9 pr-4 py-1.5 rounded-full bg-white border border-slate-200 text-xs text-slate-700 placeholder-slate-400 shadow-2xs focus:outline-none focus:border-[#FF7A1A]"
+              className="w-full pl-9 pr-4 py-1.5 rounded-full bg-white border border-slate-300 text-xs text-slate-700 placeholder-slate-400 shadow-2xs focus:outline-none focus:border-[#FF7A1A]"
             />
           </div>
         </div>
@@ -315,14 +316,14 @@ export default function LaporanPembelian() {
                   name="Pembelian Utama"
                   fill="#04132B"
                   barSize={18}
-                  radius={[2, 2, 0, 0]}
+                  radius={[4, 4, 0, 0]}
                 />
                 <Bar
                   dataKey="tambahan"
                   name="Pembelian Tambahan"
                   fill="#FF7A1A"
                   barSize={18}
-                  radius={[2, 2, 0, 0]}
+                  radius={[4, 4, 0, 0]}
                 />
               </BarChart>
             </ResponsiveContainer>
@@ -339,7 +340,7 @@ export default function LaporanPembelian() {
               const IconComponent = kat.icon;
               return (
                 <div key={kat.id} className="flex items-center gap-3.5 py-1">
-                  <div className="w-11 h-11 rounded-full bg-slate-200/80 text-slate-500 flex items-center justify-center shrink-0">
+                  <div className="w-11 h-11 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
                     <IconComponent className="w-5 h-5" />
                   </div>
                   <div>
@@ -359,21 +360,27 @@ export default function LaporanPembelian() {
 
       {/* Baris 3: Tabel Riwayat Transaksi / Pembelian */}
       <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70">
-        <h2 className="text-sm sm:text-base font-bold text-[#04132B] mb-3">
-          Tabel Riwayat Transaksi Suku Cadang
-        </h2>
+        <div className="flex items-center justify-between gap-3 mb-3.5">
+          <h2 className="text-sm sm:text-base font-bold text-[#04132B]">
+            Tabel Riwayat Transaksi Suku Cadang
+          </h2>
+          <span className="text-xs text-slate-500">
+            Menampilkan {filteredRows.length} dari{" "}
+            {initialRiwayatPembelian.length} invoice
+          </span>
+        </div>
 
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto rounded-xl border border-slate-200/70">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 text-xs font-bold text-[#04132B]">
-                <th className="py-2.5 pr-3">No. Invoice</th>
-                <th className="py-2.5 px-3 text-center">Tanggal</th>
-                <th className="py-2.5 px-3">Pelanggan / Supplier</th>
-                <th className="py-2.5 px-3 text-center">Total Item</th>
-                <th className="py-2.5 px-3 text-center">Total Nominal</th>
-                <th className="py-2.5 px-3 text-center">Status</th>
-                <th className="py-2.5 pl-3 text-right">Aksi</th>
+              <tr className="bg-slate-50/90 border-b border-slate-200/70 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                <th className="py-3 px-4">No. Invoice</th>
+                <th className="py-3 px-4 text-center">Tanggal</th>
+                <th className="py-3 px-4">Pelanggan / Supplier</th>
+                <th className="py-3 px-4 text-center">Total Item</th>
+                <th className="py-3 px-4 text-right">Total Nominal</th>
+                <th className="py-3 px-4 text-center">Status</th>
+                <th className="py-3 px-4 text-center">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs sm:text-sm text-slate-700">
@@ -381,50 +388,51 @@ export default function LaporanPembelian() {
                 <tr>
                   <td
                     colSpan={7}
-                    className="py-6 text-center text-xs sm:text-sm text-slate-500"
+                    className="py-8 text-center text-xs sm:text-sm text-slate-500"
                   >
                     Tidak ada riwayat pembelian yang sesuai dengan filter.
                   </td>
                 </tr>
               ) : (
                 filteredRows.map((row) => (
-                  <tr key={row.id} className="hover:bg-slate-50/80 transition">
-                    <td className="py-3 pr-3 font-bold text-[#04132B] whitespace-nowrap">
-                      {row.noInvoice}
+                  <tr
+                    key={row.id}
+                    className="hover:bg-slate-50/90 transition-colors"
+                  >
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <span className="inline-block px-2.5 py-0.5 rounded-md bg-slate-100 text-xs font-bold text-[#04132B]">
+                        #{row.noInvoice}
+                      </span>
                     </td>
-                    <td className="py-3 px-3 text-center font-medium text-slate-700 whitespace-nowrap">
+                    <td className="py-3 px-4 text-center text-slate-600 whitespace-nowrap">
                       {row.tanggal}
                     </td>
-                    <td className="py-3 px-3 font-medium text-slate-800">
+                    <td className="py-3 px-4 font-semibold text-[#04132B]">
                       {row.supplier}
                     </td>
-                    <td className="py-3 px-3 text-center font-bold text-[#04132B] whitespace-nowrap">
-                      {row.totalItem}
+                    <td className="py-3 px-4 text-center font-bold text-[#04132B] whitespace-nowrap">
+                      {row.totalItem} Item
                     </td>
-                    <td className="py-3 px-3 text-center font-bold text-[#04132B] whitespace-nowrap">
+                    <td className="py-3 px-4 text-right font-bold text-[#04132B] whitespace-nowrap">
                       {row.totalNominal}
                     </td>
-                    <td className="py-3 px-3 text-center whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1.5">
-                        {row.statuses.map((st) => (
-                          <span
-                            key={st}
-                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${getStatusBadgeStyle(
-                              st,
-                            )}`}
-                          >
-                            {st}
-                          </span>
-                        ))}
-                      </div>
+                    <td className="py-3 px-4 text-center whitespace-nowrap">
+                      <span
+                        className={`inline-block px-3 py-0.5 rounded-full text-[11px] font-bold ${getStatusBadgeStyle(
+                          row.status,
+                        )}`}
+                      >
+                        {row.status}
+                      </span>
                     </td>
-                    <td className="py-3 pl-3 text-right whitespace-nowrap">
+                    <td className="py-3 px-4 text-center whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => setDetailInvoice(row)}
-                        className="font-semibold text-[#FF7A1A] hover:text-[#e5680e] hover:underline transition cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-orange-50 hover:bg-[#FF7A1A] text-[#d9620c] hover:text-white font-semibold text-xs transition cursor-pointer"
                       >
-                        Detail
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>Detail</span>
                       </button>
                     </td>
                   </tr>
