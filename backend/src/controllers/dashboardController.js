@@ -65,6 +65,53 @@ exports.getDashboardSummary = async (req, res) => {
       0
     );
 
+    const now = new Date();
+    const weeklyTrend = [0, 1, 2, 3].map((idx) => {
+      const end = new Date(now);
+      end.setDate(now.getDate() - (3 - idx) * 7);
+      const start = new Date(now);
+      start.setDate(now.getDate() - (4 - idx) * 7);
+
+      const masuk = purchases30d
+        .filter((trx) => {
+          const d = new Date(trx.purchase_date);
+          return d >= start && d <= end;
+        })
+        .reduce(
+          (sum, trx) => sum + trx.purchase_details.reduce((s, d) => s + d.quantity_in, 0),
+          0
+        );
+
+      const keluar = sales30d
+        .filter((trx) => {
+          const d = new Date(trx.transaction_date);
+          return d >= start && d <= end;
+        })
+        .reduce(
+          (sum, trx) => sum + trx.transaction_details.reduce((s, d) => s + d.quantity, 0),
+          0
+        );
+
+      return {
+        minggu: `Minggu ${idx + 1}`,
+        masuk,
+        keluar,
+      };
+    });
+
+    let runningStock = totalLayakJual;
+    for (let i = weeklyTrend.length - 1; i >= 0; i--) {
+      weeklyTrend[i].stok = Math.max(0, runningStock);
+      runningStock = runningStock - weeklyTrend[i].masuk + weeklyTrend[i].keluar;
+    }
+
+    for (let i = 0; i < weeklyTrend.length; i++) {
+      const prev1 = weeklyTrend[i].keluar;
+      const prev2 = i > 0 ? weeklyTrend[i - 1].keluar : prev1;
+      weeklyTrend[i].forecastA = Math.round((prev1 + prev2) / 2);
+      weeklyTrend[i].forecastB = Math.round(weeklyTrend[i].forecastA * 1.15);
+    }
+
     return res.json({
       success: true,
       message: 'Ringkasan dashboard berhasil diambil.',
@@ -85,6 +132,7 @@ exports.getDashboardSummary = async (req, res) => {
           { name: 'Menipis', value: menipisCount },
           { name: 'Aman', value: amanCount },
         ],
+        weekly_trend: weeklyTrend,
         low_stock_alerts: lowStockAlerts,
       },
     });
@@ -127,7 +175,7 @@ exports.getForecasting = async (req, res) => {
         movAvgDaily > 0 ? Math.floor(p.current_stock / movAvgDaily) : 999;
 
       const leadTime = p.suppliers?.lead_time_days || 3;
-      const targetDays = leadTime + 14; // stok aman selama lead time + 14 hari ke depan
+      const targetDays = leadTime + 14;
       const neededStock = Math.ceil(movAvgDaily * targetDays) + p.minimum_stock;
       const suggestedReorderQty = Math.max(0, neededStock - p.current_stock);
 
