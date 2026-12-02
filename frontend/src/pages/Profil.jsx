@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   User,
   Mail,
@@ -8,81 +8,132 @@ import {
   Save,
   KeyRound,
   Activity,
-  CheckCircle2,
-  PackageCheck,
   LogIn,
   Clock,
 } from "lucide-react";
 import { toast } from "sonner";
 import defaultMotoLogo from "../assets/logo-motostock.jpg";
+import api from "../api/axios";
+import { useAuth } from "../context/AuthContext";
 
-const INITIAL_PROFILE = {
-  fullName: "Rifa Febria Rahma",
-  username: "rifa_febria",
-  email: "rifafebria152@gmail.com",
-  phone: "082312341234",
-  warehouse: "Gudang Utama MotoStock",
-  role: "Admin Gudang",
-  status: "Aktif",
-  location: "Padang",
+const ROLE_OPTIONS = [
+  { value: "admin", label: "Admin Utama" },
+  { value: "warehouse", label: "Admin Gudang" },
+  { value: "cashier", label: "Kasir Operasional" },
+];
+
+const formatActivityTime = (isoString) => {
+  if (!isoString) return "";
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(isoString)) + " WIB";
 };
 
-const QUICK_STATS = [
-  { label: "Transaksi Dicatat", value: "142", accent: "text-[#04132B]" },
-  { label: "Return Diproses", value: "18", accent: "text-[#FF7A1A]" },
-  { label: "Sesi Aktif", value: "Padang", accent: "text-emerald-700" },
-];
-
-const RECENT_ACTIVITIES = [
-  {
-    id: 1,
-    icon: LogIn,
-    title: "Login sukses dari Padang (WIB)",
-    meta: "Hari ini, 08.30 WIB",
-  },
-  {
-    id: 2,
-    icon: PackageCheck,
-    title: "Mencatat Transaksi Keluar TRX-OUT-20261201-12",
-    meta: "Hari ini, 09.15 WIB",
-  },
-  {
-    id: 3,
-    icon: CheckCircle2,
-    title: "Memperbarui data barang KMP-002",
-    meta: "Kemarin, 14.20 WIB",
-  },
-];
-
 export default function Profil() {
-  const [profile, setProfile] = useState(INITIAL_PROFILE);
+  const { user, updateUser } = useAuth();
+  const [isSaving, setIsSaving] = useState(false);
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
   const [showPasswordBox, setShowPasswordBox] = useState(false);
+
+  const [profile, setProfile] = useState({
+    fullName: user?.full_name || "",
+    username: user?.username || "",
+    email: user?.email || "",
+    phone: user?.phone_number || "",
+    warehouse: user?.branch_name || "Gudang Utama MotoStock",
+    role: user?.role || "warehouse",
+    roleLabel: user?.role_label || "Admin Gudang",
+    status: user?.status || "Aktif",
+    location: user?.active_location || "Padang",
+  });
+
+  const [stats, setStats] = useState({
+    transactions_count: 0,
+    returns_count: 0,
+    active_location: user?.active_location || "Padang",
+  });
+
+  const [activities, setActivities] = useState([]);
+
   const [passwordForm, setPasswordForm] = useState({
     currentPassword: "",
     newPassword: "",
     confirmPassword: "",
   });
 
-  const handleChange = (key, value) => {
-    setProfile((prev) => ({ ...prev, [key]: value }));
+  const fetchProfileData = async () => {
+    try {
+      const res = await api.get("/auth/me");
+      const data = res.data.data;
+      if (data) {
+        setProfile({
+          fullName: data.full_name || "",
+          username: data.username || "",
+          email: data.email || "",
+          phone: data.phone_number || "",
+          warehouse: data.branch_name || "Gudang Utama MotoStock",
+          role: data.role || "warehouse",
+          roleLabel: data.role_label || "Admin Gudang",
+          status: data.status || "Aktif",
+          location: data.active_location || "Padang",
+        });
+        if (data.quick_stats) setStats(data.quick_stats);
+        if (data.recent_activities) setActivities(data.recent_activities);
+      }
+    } catch {
+      // gunakan data awal dari AuthContext jika gagal fetch
+    }
   };
 
-  const handleSaveProfile = (e) => {
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    fetchProfileData();
+  }, []);
+
+  const handleChange = (key, value) => {
+    setProfile((prev) => {
+      if (key === "role") {
+        const found = ROLE_OPTIONS.find((r) => r.value === value);
+        return { ...prev, role: value, roleLabel: found ? found.label : prev.roleLabel };
+      }
+      return { ...prev, [key]: value };
+    });
+  };
+
+  const handleSaveProfile = async (e) => {
     e.preventDefault();
     if (!profile.fullName.trim() || !profile.username.trim()) {
       toast.error("Nama lengkap dan username wajib diisi.");
       return;
     }
-    toast.success("Perubahan profil berhasil disimpan.");
+
+    setIsSaving(true);
+    try {
+      const res = await api.put("/auth/profile", {
+        full_name: profile.fullName.trim(),
+        username: profile.username.trim(),
+        email: profile.email.trim(),
+        phone_number: profile.phone.trim(),
+        branch_name: profile.warehouse.trim(),
+        role: profile.role,
+      });
+
+      updateUser(res.data.data);
+      toast.success(res.data.message || "Perubahan profil berhasil disimpan.");
+      fetchProfileData();
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Gagal menyimpan profil.");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const handlePasswordSubmit = (e) => {
+  const handlePasswordSubmit = async (e) => {
     e.preventDefault();
-    if (
-      !passwordForm.currentPassword ||
-      !passwordForm.newPassword ||
-      !passwordForm.confirmPassword
-    ) {
+    if (!passwordForm.currentPassword || !passwordForm.newPassword || !passwordForm.confirmPassword) {
       toast.error("Lengkapi semua kolom kata sandi.");
       return;
     }
@@ -95,19 +146,33 @@ export default function Profil() {
       return;
     }
 
-    setPasswordForm({
-      currentPassword: "",
-      newPassword: "",
-      confirmPassword: "",
-    });
-    setShowPasswordBox(false);
-    toast.success("Kata sandi berhasil diperbarui.");
+    setIsUpdatingPassword(true);
+    try {
+      const res = await api.put("/auth/password", {
+        current_password: passwordForm.currentPassword,
+        new_password: passwordForm.newPassword,
+      });
+      setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+      setShowPasswordBox(false);
+      toast.success(res.data.message || "Kata sandi berhasil diperbarui.");
+      fetchProfileData();
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Gagal memperbarui kata sandi.");
+    } finally {
+      setIsUpdatingPassword(false);
+    }
   };
+
+  const quickStats = [
+    { label: "Transaksi Dicatat", value: String(stats.transactions_count), accent: "text-[#04132B]" },
+    { label: "Return Diproses", value: String(stats.returns_count), accent: "text-[#FF7A1A]" },
+    { label: "Sesi Aktif", value: stats.active_location || "Padang", accent: "text-emerald-700" },
+  ];
 
   return (
     <div className="space-y-4 pb-2">
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 xl:items-stretch">
-        {/* Kolom Kiri: Kartu Identitas, Quick Stats & Info Sesi */}
+        {/* Kolom Kiri */}
         <aside className="xl:col-span-4 bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden flex flex-col justify-between">
           <div>
             <div className="h-24 bg-[#04132B] relative z-0">
@@ -124,7 +189,7 @@ export default function Profil() {
               </div>
 
               <h2 className="mt-3 text-lg font-extrabold text-[#04132B]">
-                {profile.fullName}
+                {profile.fullName || "Pengguna"}
               </h2>
               <p className="text-xs font-medium text-slate-500">
                 @{profile.username}
@@ -132,7 +197,7 @@ export default function Profil() {
 
               <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
                 <span className="px-3.5 py-1 rounded-full bg-[#FF7A1A] text-white text-xs font-bold shadow-2xs">
-                  {profile.role}
+                  {profile.roleLabel}
                 </span>
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -143,11 +208,11 @@ export default function Profil() {
               <div className="w-full mt-4 pt-4 border-t border-slate-100 space-y-2 text-xs text-slate-600 text-left">
                 <div className="flex items-center gap-2.5">
                   <Mail className="w-4 h-4 text-[#FF7A1A] shrink-0" />
-                  <span className="truncate">{profile.email}</span>
+                  <span className="truncate">{profile.email || "-"}</span>
                 </div>
                 <div className="flex items-center gap-2.5">
                   <Phone className="w-4 h-4 text-[#FF7A1A] shrink-0" />
-                  <span>+62 {profile.phone.replace(/^0/, "")}</span>
+                  <span>{profile.phone ? `+62 ${profile.phone.replace(/^0/, "")}` : "-"}</span>
                 </div>
                 <div className="flex items-center gap-2.5">
                   <MapPin className="w-4 h-4 text-[#FF7A1A] shrink-0" />
@@ -157,14 +222,13 @@ export default function Profil() {
                 </div>
               </div>
 
-              {/* Quick Stats */}
               <div className="w-full mt-5 pt-4 border-t border-slate-100 text-left">
                 <p className="text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-3">
                   Quick Stats
                 </p>
 
                 <div className="grid grid-cols-3 gap-2">
-                  {QUICK_STATS.map((stat) => (
+                  {quickStats.map((stat) => (
                     <div
                       key={stat.label}
                       className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 text-center"
@@ -182,7 +246,6 @@ export default function Profil() {
             </div>
           </div>
 
-          {/* Blok Bawah Kartu Kiri agar Penuh & Seimbang */}
           <div className="px-5 pb-5 pt-4 mt-5 border-t border-slate-100">
             <div className="p-3.5 rounded-xl bg-[#04132B] text-white space-y-2">
               <div className="flex items-center justify-between text-xs">
@@ -202,7 +265,7 @@ export default function Profil() {
           </div>
         </aside>
 
-        {/* Kolom Kanan: Form Informasi Pribadi & Keamanan */}
+        {/* Kolom Kanan */}
         <div className="xl:col-span-8 flex flex-col gap-4">
           <form
             onSubmit={handleSaveProfile}
@@ -224,10 +287,7 @@ export default function Profil() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label
-                  htmlFor="full-name"
-                  className="block text-xs font-bold text-[#04132B] mb-1.5"
-                >
+                <label htmlFor="full-name" className="block text-xs font-bold text-[#04132B] mb-1.5">
                   Nama Lengkap
                 </label>
                 <input
@@ -240,10 +300,7 @@ export default function Profil() {
               </div>
 
               <div>
-                <label
-                  htmlFor="username"
-                  className="block text-xs font-bold text-[#04132B] mb-1.5"
-                >
+                <label htmlFor="username" className="block text-xs font-bold text-[#04132B] mb-1.5">
                   Username
                 </label>
                 <input
@@ -256,10 +313,7 @@ export default function Profil() {
               </div>
 
               <div>
-                <label
-                  htmlFor="email"
-                  className="block text-xs font-bold text-[#04132B] mb-1.5"
-                >
+                <label htmlFor="email" className="block text-xs font-bold text-[#04132B] mb-1.5">
                   Email
                 </label>
                 <input
@@ -272,10 +326,7 @@ export default function Profil() {
               </div>
 
               <div>
-                <label
-                  htmlFor="phone"
-                  className="block text-xs font-bold text-[#04132B] mb-1.5"
-                >
+                <label htmlFor="phone" className="block text-xs font-bold text-[#04132B] mb-1.5">
                   No. HP
                 </label>
                 <input
@@ -288,10 +339,7 @@ export default function Profil() {
               </div>
 
               <div>
-                <label
-                  htmlFor="warehouse"
-                  className="block text-xs font-bold text-[#04132B] mb-1.5"
-                >
+                <label htmlFor="warehouse" className="block text-xs font-bold text-[#04132B] mb-1.5">
                   Cabang / Gudang
                 </label>
                 <input
@@ -304,10 +352,7 @@ export default function Profil() {
               </div>
 
               <div>
-                <label
-                  htmlFor="role"
-                  className="block text-xs font-bold text-[#04132B] mb-1.5"
-                >
+                <label htmlFor="role" className="block text-xs font-bold text-[#04132B] mb-1.5">
                   Role / Hak Akses
                 </label>
                 <select
@@ -316,9 +361,11 @@ export default function Profil() {
                   onChange={(e) => handleChange("role", e.target.value)}
                   className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-[#04132B] focus:outline-none focus:border-[#FF7A1A] cursor-pointer"
                 >
-                  <option value="Admin Gudang">Admin Gudang</option>
-                  <option value="Supervisor Gudang">Supervisor Gudang</option>
-                  <option value="Staff Operasional">Staff Operasional</option>
+                  {ROLE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -326,15 +373,15 @@ export default function Profil() {
             <div className="pt-2 flex items-center justify-end">
               <button
                 type="submit"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#FF7A1A] hover:bg-[#e5680e] text-white text-xs sm:text-sm font-bold shadow-2xs transition cursor-pointer"
+                disabled={isSaving}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#FF7A1A] hover:bg-[#e5680e] disabled:opacity-60 text-white text-xs sm:text-sm font-bold shadow-2xs transition cursor-pointer"
               >
                 <Save className="w-4 h-4" />
-                <span>Simpan Perubahan</span>
+                <span>{isSaving ? "Menyimpan..." : "Simpan Perubahan"}</span>
               </button>
             </div>
           </form>
 
-          {/* Keamanan & Aktivitas Terbaru */}
           <section className="flex-1 bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200/80 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
               <div className="flex items-center gap-2.5">
@@ -369,94 +416,78 @@ export default function Profil() {
                 className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 grid grid-cols-1 md:grid-cols-3 gap-3"
               >
                 <div>
-                  <label
-                    htmlFor="current-password"
-                    className="block text-xs font-bold text-[#04132B] mb-1"
-                  >
+                  <label htmlFor="current-password" className="block text-xs font-bold text-[#04132B] mb-1">
                     Kata Sandi Saat Ini
                   </label>
                   <input
                     id="current-password"
                     type="password"
                     value={passwordForm.currentPassword}
-                    onChange={(e) =>
-                      setPasswordForm((prev) => ({
-                        ...prev,
-                        currentPassword: e.target.value,
-                      }))
-                    }
+                    onChange={(e) => setPasswordForm((prev) => ({ ...prev, currentPassword: e.target.value }))}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm focus:outline-none focus:border-[#FF7A1A]"
                   />
                 </div>
                 <div>
-                  <label
-                    htmlFor="new-password"
-                    className="block text-xs font-bold text-[#04132B] mb-1"
-                  >
+                  <label htmlFor="new-password" className="block text-xs font-bold text-[#04132B] mb-1">
                     Kata Sandi Baru
                   </label>
                   <input
                     id="new-password"
                     type="password"
                     value={passwordForm.newPassword}
-                    onChange={(e) =>
-                      setPasswordForm((prev) => ({
-                        ...prev,
-                        newPassword: e.target.value,
-                      }))
-                    }
+                    onChange={(e) => setPasswordForm((prev) => ({ ...prev, newPassword: e.target.value }))}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm focus:outline-none focus:border-[#FF7A1A]"
                   />
                 </div>
                 <div className="flex flex-col justify-between gap-2">
                   <div>
-                    <label
-                      htmlFor="confirm-password"
-                      className="block text-xs font-bold text-[#04132B] mb-1"
-                    >
+                    <label htmlFor="confirm-password" className="block text-xs font-bold text-[#04132B] mb-1">
                       Konfirmasi Sandi Baru
                     </label>
                     <input
                       id="confirm-password"
                       type="password"
                       value={passwordForm.confirmPassword}
-                      onChange={(e) =>
-                        setPasswordForm((prev) => ({
-                          ...prev,
-                          confirmPassword: e.target.value,
-                        }))
-                      }
+                      onChange={(e) => setPasswordForm((prev) => ({ ...prev, confirmPassword: e.target.value }))}
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm focus:outline-none focus:border-[#FF7A1A]"
                     />
                   </div>
                   <button
                     type="submit"
-                    className="self-end px-4 py-1.5 rounded-xl bg-[#FF7A1A] hover:bg-[#e5680e] text-white text-xs font-bold transition cursor-pointer"
+                    disabled={isUpdatingPassword}
+                    className="self-end px-4 py-1.5 rounded-xl bg-[#FF7A1A] hover:bg-[#e5680e] disabled:opacity-60 text-white text-xs font-bold transition cursor-pointer"
                   >
-                    Perbarui Sandi
+                    {isUpdatingPassword ? "Menyimpan..." : "Perbarui Sandi"}
                   </button>
                 </div>
               </form>
             )}
 
             <div className="space-y-2.5">
-              {RECENT_ACTIVITIES.map((item) => {
-                const IconComp = item.icon || Activity;
-                return (
+              {activities.length === 0 ? (
+                <p className="text-xs text-slate-400 text-center py-4">
+                  Belum ada aktivitas tercatat.
+                </p>
+              ) : (
+                activities.map((item) => (
                   <div
-                    key={item.id}
+                    key={item.activity_id}
                     className="px-3.5 py-2.5 rounded-xl bg-slate-50/80 border border-slate-200/60 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs"
                   >
                     <div className="flex items-center gap-2.5 text-[#04132B] font-medium">
-                      <IconComp className="w-4 h-4 text-[#FF7A1A] shrink-0" />
-                      <span>{item.title}</span>
+                      {item.activity_type === "login" ? (
+                        <LogIn className="w-4 h-4 text-[#FF7A1A] shrink-0" />
+                      ) : (
+                        <Activity className="w-4 h-4 text-[#FF7A1A] shrink-0" />
+                      )}
+                      <span>{item.description}</span>
                     </div>
                     <span className="text-slate-500 pl-6 sm:pl-0 shrink-0">
-                      {item.meta}
+                      {formatActivityTime(item.created_at)}
                     </span>
                   </div>
-                );
-              })}
+                ))
+              )}
             </div>
           </section>
         </div>

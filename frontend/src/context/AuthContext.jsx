@@ -31,6 +31,11 @@ export function AuthProvider({ children }) {
     return res.data;
   };
 
+  const updateUser = (updatedUserData) => {
+    localStorage.setItem("motostock_user", JSON.stringify(updatedUserData));
+    setUser(updatedUserData);
+  };
+
   const logout = () => {
     localStorage.removeItem("motostock_token");
     localStorage.removeItem("motostock_user");
@@ -39,7 +44,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, isAuthenticated: !!token, login, register, logout }}>
+    <AuthContext.Provider value={{ user, token, isAuthenticated: !!token, login, register, updateUser, logout }}>
       {children}
     </AuthContext.Provider>
   );
