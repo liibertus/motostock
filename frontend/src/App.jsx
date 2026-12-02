@@ -52,7 +52,7 @@ export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <Toaster richColors position="top-right" />
+        <Toaster richColors closeButton position="top-right" />
         <TitleUpdater />
         <Routes>
           <Route path="/" element={<Navigate to="/login" replace />} />

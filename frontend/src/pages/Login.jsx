@@ -6,16 +6,30 @@ import logoMotoStock from "../assets/logo-motostock.jpg";
 import usePageTitle from "../utils/usePageTitle";
 import { useAuth } from "../context/AuthContext";
 
+const REMEMBER_KEY = "motostock_remember_credentials";
+
 export default function Login() {
   usePageTitle("Login");
   const navigate = useNavigate();
   const { login } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [formData, setFormData] = useState({
-    username: "",
-    password: "",
-    remember: false,
+
+  const [formData, setFormData] = useState(() => {
+    try {
+      const saved = localStorage.getItem(REMEMBER_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return {
+          username: parsed.username || "",
+          password: parsed.password ? atob(parsed.password) : "",
+          remember: true,
+        };
+      }
+    } catch {
+      // abaikan jika data tersimpan tidak valid
+    }
+    return { username: "", password: "", remember: false };
   });
 
   const handleSubmit = async (e) => {
@@ -28,6 +42,19 @@ export default function Login() {
     setIsSubmitting(true);
     try {
       const res = await login(formData.username.trim(), formData.password);
+
+      if (formData.remember) {
+        localStorage.setItem(
+          REMEMBER_KEY,
+          JSON.stringify({
+            username: formData.username.trim(),
+            password: btoa(formData.password),
+          })
+        );
+      } else {
+        localStorage.removeItem(REMEMBER_KEY);
+      }
+
       toast.success(res.message || "Login berhasil! Selamat datang di MotoStock.");
       navigate("/dashboard");
     } catch (error) {
