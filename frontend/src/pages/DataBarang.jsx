@@ -405,7 +405,7 @@ export default function DataBarang() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
+        <div className="flex items-center gap-2 shrink-0 whitespace-nowrap self-start lg:self-auto">
           <button
             type="button"
             onClick={() => setShowCategoryModal(true)}

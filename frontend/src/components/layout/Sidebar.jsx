@@ -1,8 +1,6 @@
-import { toast } from "sonner";
-import { useAuth } from "../../context/AuthContext";
-import { useSettings } from "../../context/useSettings";
 import { useState } from "react";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
+import { toast } from "sonner";
 import {
   LayoutGrid,
   TrendingUp,
@@ -21,16 +19,18 @@ import {
   ChevronDown,
 } from "lucide-react";
 import logoMotoStock from "../../assets/logo-motostock.jpg";
+import { useAuth } from "../../context/AuthContext";
+import { useSettings } from "../../context/useSettings";
 
 const navLinkClass = ({ isActive }) =>
-  `flex items-center gap-3 px-3.5 py-2 rounded-xl text-sm font-medium transition duration-200 ${
+  `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition duration-200 ${
     isActive
       ? "bg-slate-600/75 text-white shadow-sm"
       : "text-slate-200 hover:bg-white/10 hover:text-white"
   }`;
 
 const subLinkClass = ({ isActive }) =>
-  `group flex items-center justify-between pl-4 pr-3 py-1.5 rounded-xl text-sm transition duration-200 ${
+  `group flex items-center justify-between pl-4 pr-3 py-2 rounded-xl text-sm transition duration-200 ${
     isActive
       ? "bg-[#FF7A1A]/20 text-white font-semibold border-l-2 border-[#FF7A1A]"
       : "text-slate-300 hover:bg-white/10 hover:text-white"
@@ -40,7 +40,7 @@ function BrandLogo({ size = "lg" }) {
   const { settings } = useSettings();
   const activeLogo = settings.logoUrl || logoMotoStock;
   const boxClass =
-    size === "lg" ? "w-10 h-10 text-white shadow-sm" : "w-9 h-9 text-white";
+    size === "lg" ? "w-11 h-11 text-white shadow-sm" : "w-10 h-10 text-white";
   const iconClass =
     size === "lg" ? "w-5 h-5 text-[#FF7A1A]" : "w-4 h-4 text-[#FF7A1A]";
 
@@ -71,7 +71,7 @@ function DropdownPanel({ isOpen, children }) {
       }`}
     >
       <div className="overflow-hidden">
-        <div className="ml-6 pl-2.5 border-l border-white/15 space-y-0.5 py-0.5">
+        <div className="ml-6 pl-2.5 border-l border-white/15 space-y-1 py-0.5">
           {children}
         </div>
       </div>
@@ -80,51 +80,52 @@ function DropdownPanel({ isOpen, children }) {
 }
 
 export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
-  const { logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [manualOpenMenus, setManualOpenMenus] = useState({
-    transaksi: false,
-    laporan: false,
-  });
+  const { logout } = useAuth() || {};
 
   const isTransaksiRoute = location.pathname.startsWith("/transaksi");
   const isLaporanRoute = location.pathname.startsWith("/laporan");
 
-  const isTransaksiOpen = isTransaksiRoute || manualOpenMenus.transaksi;
-  const isLaporanOpen = isLaporanRoute || manualOpenMenus.laporan;
+  const [manualOpenKey, setManualOpenKey] = useState(null);
+
+  const isTransaksiOpen = isTransaksiRoute || manualOpenKey === "transaksi";
+  const isLaporanOpen = isLaporanRoute || manualOpenKey === "laporan";
 
   const toggleMenu = (key) => {
-    if (key === "transaksi" && isTransaksiRoute) return;
-    if (key === "laporan" && isLaporanRoute) return;
-
-    setManualOpenMenus((prev) => ({
-      ...prev,
-      [key]: !prev[key],
-    }));
+    const currentlyOpen = key === "transaksi" ? isTransaksiOpen : isLaporanOpen;
+    setManualOpenKey(currentlyOpen ? null : key);
   };
 
   const handleLogout = () => {
+    logout?.();
     if (onCloseMobileMenu) {
       onCloseMobileMenu();
     }
-    logout();
     toast.success("Berhasil logout dari MotoStock.");
     navigate("/login", { replace: true });
   };
 
   const navContent = (isMobile = false) => {
-    const closeIfMobile = () => {
+    const handleOtherNavClick = () => {
+      setManualOpenKey(null);
+      if (isMobile && onCloseMobileMenu) {
+        onCloseMobileMenu();
+      }
+    };
+
+    const handleSubNavClick = (groupKey) => {
+      setManualOpenKey(groupKey);
       if (isMobile && onCloseMobileMenu) {
         onCloseMobileMenu();
       }
     };
 
     return (
-      <nav className="space-y-0.5">
+      <nav className="space-y-1">
         <NavLink
           to="/dashboard"
-          onClick={closeIfMobile}
+          onClick={handleOtherNavClick}
           className={navLinkClass}
         >
           <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
@@ -135,7 +136,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
 
         <NavLink
           to="/forecasting"
-          onClick={closeIfMobile}
+          onClick={handleOtherNavClick}
           className={navLinkClass}
         >
           <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
@@ -146,7 +147,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
 
         <NavLink
           to="/data-barang"
-          onClick={closeIfMobile}
+          onClick={handleOtherNavClick}
           className={navLinkClass}
         >
           <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
@@ -157,7 +158,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
 
         <NavLink
           to="/data-supplier"
-          onClick={closeIfMobile}
+          onClick={handleOtherNavClick}
           className={navLinkClass}
         >
           <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
@@ -172,7 +173,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
             type="button"
             onClick={() => toggleMenu("transaksi")}
             aria-expanded={isTransaksiOpen}
-            className={`w-full flex items-center justify-between px-3.5 py-2 rounded-xl text-sm font-medium transition duration-200 cursor-pointer ${
+            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition duration-200 cursor-pointer ${
               isTransaksiRoute
                 ? "bg-white/10 text-white"
                 : "text-slate-200 hover:bg-white/10 hover:text-white"
@@ -194,7 +195,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
           <DropdownPanel isOpen={isTransaksiOpen}>
             <NavLink
               to="/transaksi/pembelian"
-              onClick={closeIfMobile}
+              onClick={() => handleSubNavClick("transaksi")}
               className={subLinkClass}
             >
               {({ isActive }) => (
@@ -203,7 +204,8 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
                     <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
                       <ArrowDownToLine className="w-3.5 h-3.5" />
                     </span>
-                    <span>Pembelian</span>
+                    {/* coba buat text wrap */}
+                    <span className="whitespace-wrap">Transaksi Pembelian</span>
                   </span>
                   {isActive && (
                     <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
@@ -214,7 +216,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
 
             <NavLink
               to="/transaksi/penjualan"
-              onClick={closeIfMobile}
+              onClick={() => handleSubNavClick("transaksi")}
               className={subLinkClass}
             >
               {({ isActive }) => (
@@ -223,7 +225,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
                     <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
                       <ArrowUpFromLine className="w-3.5 h-3.5" />
                     </span>
-                    <span>Penjualan</span>
+                    <span className="whitespace-wrap">Transaksi Penjualan</span>
                   </span>
                   {isActive && (
                     <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
@@ -236,7 +238,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
 
         <NavLink
           to="/return-barang"
-          onClick={closeIfMobile}
+          onClick={handleOtherNavClick}
           className={navLinkClass}
         >
           <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
@@ -251,7 +253,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
             type="button"
             onClick={() => toggleMenu("laporan")}
             aria-expanded={isLaporanOpen}
-            className={`w-full flex items-center justify-between px-3.5 py-2 rounded-xl text-sm font-medium transition duration-200 cursor-pointer ${
+            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition duration-200 cursor-pointer ${
               isLaporanRoute
                 ? "bg-white/10 text-white"
                 : "text-slate-200 hover:bg-white/10 hover:text-white"
@@ -273,7 +275,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
           <DropdownPanel isOpen={isLaporanOpen}>
             <NavLink
               to="/laporan/pembelian"
-              onClick={closeIfMobile}
+              onClick={() => handleSubNavClick("laporan")}
               className={subLinkClass}
             >
               {({ isActive }) => (
@@ -282,7 +284,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
                     <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
                       <FileText className="w-3.5 h-3.5" />
                     </span>
-                    <span>Pembelian</span>
+                    <span>Laporan Pembelian</span>
                   </span>
                   {isActive && (
                     <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
@@ -293,7 +295,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
 
             <NavLink
               to="/laporan/penjualan"
-              onClick={closeIfMobile}
+              onClick={() => handleSubNavClick("laporan")}
               className={subLinkClass}
             >
               {({ isActive }) => (
@@ -302,7 +304,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
                     <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
                       <FileText className="w-3.5 h-3.5" />
                     </span>
-                    <span>Penjualan</span>
+                    <span>Laporan Penjualan</span>
                   </span>
                   {isActive && (
                     <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
@@ -315,7 +317,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
 
         <NavLink
           to="/bukti-transaksi"
-          onClick={closeIfMobile}
+          onClick={handleOtherNavClick}
           className={navLinkClass}
         >
           <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
@@ -326,7 +328,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
 
         <NavLink
           to="/pengaturan"
-          onClick={closeIfMobile}
+          onClick={handleOtherNavClick}
           className={navLinkClass}
         >
           <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
@@ -342,7 +344,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
     <>
       {/* Sidebar Desktop */}
       <aside className="hidden lg:flex w-64 h-full shrink-0 bg-[#04132B] text-white rounded-3xl p-4 flex-col justify-between shadow-lg overflow-hidden">
-        <div className="flex items-center gap-3 pb-3 border-b border-white/15 shrink-0">
+        <div className="flex items-center gap-3 pb-3.5 border-b border-white/15 shrink-0">
           <BrandLogo size="lg" />
           <span className="text-xl font-extrabold tracking-tight text-white">
             MotoStock
@@ -353,7 +355,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
           {navContent(false)}
         </div>
 
-        <div className="pt-3 border-t border-white/10 shrink-0">
+        <div className="pt-4 border-t border-white/10 shrink-0">
           <button
             type="button"
             onClick={handleLogout}
@@ -373,7 +375,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
             onClick={onCloseMobileMenu}
           />
           <aside className="relative z-10 w-64 max-w-[80vw] h-full bg-[#04132B] text-white rounded-r-3xl p-4 flex flex-col justify-between shadow-2xl overflow-hidden">
-            <div className="flex items-center justify-between pb-3 border-b border-white/15 shrink-0">
+            <div className="flex items-center justify-between pb-3.5 border-b border-white/15 shrink-0">
               <div className="flex items-center gap-2.5">
                 <BrandLogo size="sm" />
                 <span className="text-lg font-extrabold text-white">
@@ -394,7 +396,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
               {navContent(true)}
             </div>
 
-            <div className="pt-3 border-t border-white/10 shrink-0">
+            <div className="pt-4 border-t border-white/10 shrink-0">
               <button
                 type="button"
                 onClick={handleLogout}
