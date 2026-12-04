@@ -592,7 +592,7 @@ export default function LaporanPembelian() {
       {detailInvoice && (
         <div
           onClick={() => setDetailInvoice(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40"
+          className="!mt-0 fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40"
         >
           <div
             onClick={(e) => e.stopPropagation()}

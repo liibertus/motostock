@@ -539,7 +539,7 @@ export default function DataSupplier() {
       {modalMode && (
         <div
           onClick={handleCloseModal}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-[1px]"
+          className="!mt-0 fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-[1px]"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -738,7 +738,7 @@ export default function DataSupplier() {
       {deleteTarget && (
         <div
           onClick={() => !deleting && setDeleteTarget(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[1px]"
+          className="!mt-0 fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[1px]"
         >
           <div
             onClick={(e) => e.stopPropagation()}

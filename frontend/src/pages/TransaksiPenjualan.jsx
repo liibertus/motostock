@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import {
-  ArrowRight,
-  FileText,
-  Printer,
-  Eye,
-  X,
   Search,
-  ChevronLeft,
-  ChevronRight,
+  Plus,
+  Minus,
+  Trash2,
+  ShoppingCart,
+  Printer,
+  X,
+  History,
+  ShoppingBag,
+  ChevronDown,
+  ScanBarcode,
 } from "lucide-react";
 import { toast } from "sonner";
 import api from "../api/axios";
@@ -16,62 +19,67 @@ import { useAuth } from "../context/AuthContext";
 import { useInventory } from "../context/useInventory";
 import { useSettings } from "../context/useSettings";
 import { formatTanggalWib, getTodayWib } from "../utils/dateWib";
+import BarcodeSvg from "../components/common/BarcodeSvg";
 
-const ITEMS_PER_PAGE = 10;
+const CATALOG_BATCH = 9;
+const formatRupiah = (val) =>
+  `Rp ${Math.round(Number(val || 0)).toLocaleString("id-ID")}`;
 
 export default function TransaksiPenjualan() {
-  const navigate = useNavigate();
   const { user } = useAuth();
   const { barangList, refreshInventory } = useInventory();
   const { settings } = useSettings();
+  const scanInputRef = useRef(null);
 
   const isEnglish = settings?.system_language?.startsWith("English");
   const L = (id, en) => (isEnglish ? en : id);
 
   const [customers, setCustomers] = useState([]);
   const [customerId, setCustomerId] = useState("");
+  const [custName, setCustName] = useState("");
+  const [custPhone, setCustPhone] = useState("");
+  const [custAddress, setCustAddress] = useState("");
+
+  const [paymentType, setPaymentType] = useState("cash");
+  const [paymentMethod, setPaymentMethod] = useState("cash");
+  const [amountPaid, setAmountPaid] = useState("");
+  const [dpAmount, setDpAmount] = useState(0);
+  const [tenorMonths, setTenorMonths] = useState(6);
   const [tanggal, setTanggal] = useState(() => getTodayWib());
-  const [selectedSku, setSelectedSku] = useState("");
-  const [jumlahKeluar, setJumlahKeluar] = useState(1);
   const [catatan, setCatatan] = useState("Pengeluaran unit penjualan harian");
 
-  const [rawTransactions, setRawTransactions] = useState([]);
-  const [activeBukti, setActiveBukti] = useState(null);
-  const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
+  const [selectedType, setSelectedType] = useState("ALL");
+  const [visibleCount, setVisibleCount] = useState(CATALOG_BATCH);
+  const [cart, setCart] = useState([]);
 
-  const reloadRiwayat = async () => {
+  const [saving, setSaving] = useState(false);
+  const [activeBukti, setActiveBukti] = useState(null);
+
+  const reloadCustomers = async () => {
     try {
-      const trxRes = await api.get("/transactions");
-      setRawTransactions(trxRes.data?.data || []);
-    } catch (error) {
-      toast.error(
-        error.response?.data?.message ||
-          L("Gagal memuat riwayat penjualan.", "Failed to load sales history."),
-      );
+      const res = await api.get("/customers");
+      setCustomers(res.data?.data || []);
+    } catch {
+      // ignore
     }
   };
 
   useEffect(() => {
-    const loadInitial = async () => {
+    const loadCustomers = async () => {
       try {
-        const [custRes, trxRes] = await Promise.all([
-          api.get("/customers"),
-          api.get("/transactions"),
-        ]);
-        setCustomers(custRes.data?.data || []);
-        setRawTransactions(trxRes.data?.data || []);
+        const res = await api.get("/customers");
+        setCustomers(res.data?.data || []);
       } catch (error) {
         toast.error(
           error.response?.data?.message ||
             (settings?.system_language?.startsWith("English")
-              ? "Failed to load sales data."
-              : "Gagal memuat data penjualan."),
+              ? "Failed to load customers."
+              : "Gagal memuat data pelanggan."),
         );
       }
     };
-    loadInitial();
+    loadCustomers();
   }, [settings?.system_language]);
 
   useEffect(() => {
@@ -83,115 +91,203 @@ export default function TransaksiPenjualan() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [activeBukti]);
 
-  const transaksiRows = useMemo(() => {
-    return rawTransactions.map((t) => {
-      const firstDetail = t.transaction_details?.[0];
-      const totalQty = (t.transaction_details || []).reduce(
-        (sum, d) => sum + Number(d.quantity || 0),
-        0,
-      );
-      const satuan = firstDetail?.products?.unit || "Unit";
-      const sku = firstDetail?.products?.sku_code || "-";
-      const namaItem =
-        t.transaction_details?.length > 1
-          ? `${firstDetail?.products?.product_name} (+${t.transaction_details.length - 1} ${isEnglish ? "more" : "lainnya"})`
-          : firstDetail?.products?.product_name || "-";
-
-      return {
-        id: `out-${t.transaction_id}`,
-        noReferensi: t.invoice_number,
-        jenis: isEnglish ? "Outbound" : "Keluar",
-        tanggal: formatTanggalWib(t.transaction_date, true),
-        itemQty: namaItem,
-        detailItem: `${sku} • -${totalQty} ${satuan}`,
-        pihakTerkait:
-          t.customers?.customer_name ||
-          (isEnglish ? "Walk-in Customer" : "Pelanggan Umum"),
-        catatan:
-          t.notes || (isEnglish ? "Sales transaction" : "Transaksi penjualan"),
-        petugas: t.users?.full_name || t.users?.username || "-",
-      };
-    });
-  }, [rawTransactions, isEnglish]);
-
-  const previewList = useMemo(() => {
-    return transaksiRows.slice(0, 3).map((row) => ({
-      id: row.id,
-      summary: `${row.detailItem.split(" • ")[0]} - ${row.pihakTerkait} • ${row.detailItem.split(" • ")[1] || ""}`,
-    }));
-  }, [transaksiRows]);
-
-  const activeSku = selectedSku || barangList[0]?.sku || "";
-
-  const selectedBarang = useMemo(() => {
-    if (!barangList.length) return null;
-    return barangList.find((item) => item.sku === activeSku) || barangList[0];
-  }, [barangList, activeSku]);
-
-  const activeCustomerId = customerId || customers[0]?.customer_id || "";
-  const activeCustomer = customers.find(
-    (c) => String(c.customer_id) === String(activeCustomerId),
-  );
-
-  const stokSekarang = selectedBarang?.stokLayak ?? 0;
-  const qtyAngka = Math.max(0, Number(jumlahKeluar) || 0);
-  const stokBaru = Math.max(0, stokSekarang - qtyAngka);
-  const melebihiStok = qtyAngka > stokSekarang;
-
-  const filteredRows = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return transaksiRows;
-    return transaksiRows.filter(
-      (row) =>
-        row.noReferensi.toLowerCase().includes(q) ||
-        row.itemQty.toLowerCase().includes(q) ||
-        row.detailItem.toLowerCase().includes(q) ||
-        row.pihakTerkait.toLowerCase().includes(q) ||
-        row.petugas.toLowerCase().includes(q),
+  const typeOptions = useMemo(() => {
+    const unique = Array.from(
+      new Set(barangList.map((b) => b.tipeMotor).filter(Boolean)),
     );
-  }, [transaksiRows, searchQuery]);
+    return ["ALL", ...unique];
+  }, [barangList]);
 
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filteredRows.length / ITEMS_PER_PAGE),
+  const filteredCatalog = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return barangList.filter((item) => {
+      const matchType =
+        selectedType === "ALL" || item.tipeMotor === selectedType;
+      const matchQuery =
+        !q ||
+        item.nama.toLowerCase().includes(q) ||
+        item.sku.toLowerCase().includes(q);
+      return matchType && matchQuery;
+    });
+  }, [barangList, searchQuery, selectedType]);
+
+  const visibleCatalog = useMemo(
+    () => filteredCatalog.slice(0, visibleCount),
+    [filteredCatalog, visibleCount],
   );
-  const safePage = Math.min(currentPage, totalPages);
-  const paginatedRows = useMemo(() => {
-    const start = (safePage - 1) * ITEMS_PER_PAGE;
-    return filteredRows.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredRows, safePage]);
+  const remainingCount = Math.max(
+    0,
+    filteredCatalog.length - visibleCatalog.length,
+  );
+
+  const resolvedCart = useMemo(() => {
+    return cart
+      .map((c) => {
+        const prod = barangList.find((b) => b.product_id === c.product_id);
+        if (!prod) return null;
+        const unitPrice = Number(prod.hargaJual || 0);
+        return {
+          product_id: prod.product_id,
+          sku: prod.sku,
+          nama: prod.nama,
+          satuan: prod.satuan || "Unit",
+          stokSekarang: prod.stokLayak ?? 0,
+          qty: c.qty,
+          unitPrice,
+          subtotal: unitPrice * c.qty,
+        };
+      })
+      .filter(Boolean);
+  }, [cart, barangList]);
+
+  const addToCart = (item) => {
+    const stok = item.stokLayak ?? 0;
+    if (stok <= 0) {
+      toast.error(
+        L(
+          `Stok ${item.nama} sedang kosong.`,
+          `${item.nama} is currently out of stock.`,
+        ),
+      );
+      return;
+    }
+
+    const existing = cart.find((c) => c.product_id === item.product_id);
+    if (existing && existing.qty >= stok) {
+      toast.error(
+        L(
+          `Maksimal stok layak ${item.nama} adalah ${stok} ${item.satuan}.`,
+          `Maximum sellable stock for ${item.nama} is ${stok} ${item.satuan}.`,
+        ),
+      );
+      return;
+    }
+
+    setCart((prev) => {
+      if (existing) {
+        return prev.map((c) =>
+          c.product_id === item.product_id ? { ...c, qty: c.qty + 1 } : c,
+        );
+      }
+      return [...prev, { product_id: item.product_id, qty: 1 }];
+    });
+  };
+
+  const updateCartQty = (productId, nextQty, maxStock) => {
+    const num = Math.max(1, Number(nextQty) || 1);
+    const capped = Math.min(num, maxStock);
+    if (num > maxStock) {
+      toast.error(
+        L(`Stok hanya tersisa ${maxStock}.`, `Only ${maxStock} left in stock.`),
+      );
+    }
+    setCart((prev) =>
+      prev.map((c) =>
+        c.product_id === productId ? { ...c, qty: capped } : c,
+      ),
+    );
+  };
+
+  const removeFromCart = (productId) => {
+    setCart((prev) => prev.filter((c) => c.product_id !== productId));
+  };
+
+  const handleSearchKeyDown = (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return;
+    const exactSku = barangList.find((b) => b.sku.toLowerCase() === q);
+    if (exactSku) {
+      addToCart(exactSku);
+      toast.success(`${exactSku.nama} (+1)`);
+      setSearchQuery("");
+      setVisibleCount(CATALOG_BATCH);
+    } else {
+      toast.error(L("Kode SKU tidak ditemukan.", "SKU code not found."));
+    }
+  };
+
+  const handleSelectCustomer = (val) => {
+    setCustomerId(val);
+    if (!val) {
+      setCustName("");
+      setCustPhone("");
+      setCustAddress("");
+      return;
+    }
+    const found = customers.find((c) => String(c.customer_id) === String(val));
+    if (found) {
+      setCustName(found.customer_name || "");
+      setCustPhone(found.phone_number || "");
+      setCustAddress(found.address || "");
+    }
+  };
+
+  const isCredit = paymentType === "credit";
+  const totalQty = resolvedCart.reduce((s, item) => s + item.qty, 0);
+  const totalAmount = resolvedCart.reduce((s, item) => s + item.subtotal, 0);
+  const paidNum =
+    amountPaid === "" ? totalAmount : Math.max(0, Number(amountPaid) || 0);
+  const changeAmount = Math.max(0, paidNum - totalAmount);
+
+  const dpNum = Math.max(0, Number(dpAmount) || 0);
+  const tenorNum = Math.max(2, Number(tenorMonths) || 2);
+  const sisaPiutang = isCredit ? Math.max(0, totalAmount - dpNum) : 0;
+  const cicilanPerBulan = isCredit
+    ? Math.ceil(sisaPiutang / Math.max(1, tenorNum - 1))
+    : 0;
 
   const handleSimpanDanCetak = async (e) => {
     e.preventDefault();
-    if (!selectedBarang) {
-      toast.error(
-        L("Data barang belum tersedia.", "Item data is not available yet."),
-      );
-      return;
-    }
-    if (!activeCustomerId) {
+    if (resolvedCart.length === 0) {
       toast.error(
         L(
-          "Tujuan / pelanggan wajib dipilih.",
-          "Destination / customer is required.",
+          "Pilih minimal 1 barang ke keranjang penjualan.",
+          "Add at least 1 item to the sales cart.",
         ),
       );
       return;
     }
-    if (qtyAngka <= 0) {
+
+    if (isCredit) {
+      if (
+        !custName.trim() ||
+        custName.trim().toLowerCase() === "pelanggan umum" ||
+        !custPhone.trim() ||
+        !custAddress.trim()
+      ) {
+        toast.error(
+          L(
+            "Untuk transaksi kredit, Nama, No. HP, dan Alamat pelanggan wajib diisi lengkap.",
+            "For credit sales, Customer Name, Phone, and Address are required.",
+          ),
+        );
+        return;
+      }
+      if (dpNum <= 0) {
+        toast.error(
+          L(
+            "Transaksi kredit wajib mengisi DP (terhitung bulan ke-1).",
+            "Credit sale requires Down Payment (Month 1).",
+          ),
+        );
+        return;
+      }
+      if (dpNum >= totalAmount) {
+        toast.error(
+          L(
+            "DP kredit harus lebih kecil dari total tagihan. Gunakan Lunas jika bayar penuh.",
+            "Credit DP must be less than total bill. Use Paid in Full otherwise.",
+          ),
+        );
+        return;
+      }
+    } else if (paidNum < totalAmount) {
       toast.error(
         L(
-          "Jumlah keluar harus lebih dari 0.",
-          "Outbound quantity must be greater than 0.",
-        ),
-      );
-      return;
-    }
-    if (melebihiStok) {
-      toast.error(
-        L(
-          `Stok layak ${selectedBarang.nama} hanya tersisa ${stokSekarang} ${selectedBarang.satuan}.`,
-          `Sellable stock for ${selectedBarang.nama} only has ${stokSekarang} ${selectedBarang.satuan} left.`,
+          "Nominal bayar kurang dari total tagihan.",
+          "Payment amount is less than total bill.",
         ),
       );
       return;
@@ -199,43 +295,59 @@ export default function TransaksiPenjualan() {
 
     setSaving(true);
     try {
-      const res = await api.post("/transactions", {
-        customer_id: Number(activeCustomerId),
-        payment_method: "cash",
+      const payload = {
+        customer_id: customerId ? Number(customerId) : null,
+        customer_info: isCredit
+          ? {
+              customer_name: custName.trim(),
+              phone_number: custPhone.trim(),
+              address: custAddress.trim(),
+            }
+          : undefined,
+        payment_type: paymentType,
+        payment_method: isCredit ? "cash" : paymentMethod,
+        amount_paid: isCredit ? dpNum : paidNum,
+        dp_amount: isCredit ? dpNum : 0,
+        tenor_months: isCredit ? tenorNum : 0,
         notes: catatan.trim() || "Pengeluaran unit penjualan harian",
-        items: [
-          {
-            product_id: selectedBarang.product_id,
-            quantity: qtyAngka,
-          },
-        ],
-      });
+        items: resolvedCart.map((item) => ({
+          product_id: item.product_id,
+          quantity: item.qty,
+        })),
+      };
 
+      const res = await api.post("/transactions", payload);
       const created = res.data?.data;
-      await Promise.all([refreshInventory(), reloadRiwayat()]);
+      await Promise.all([refreshInventory(), reloadCustomers()]);
 
       setActiveBukti({
         noReferensi: created?.invoice_number || "INV-BARU",
-        jenis: L("Keluar", "Outbound"),
         tanggal: formatTanggalWib(created?.transaction_date || new Date(), true),
-        itemQty: selectedBarang.nama,
-        detailItem: `${selectedBarang.sku} • -${qtyAngka} ${selectedBarang.satuan}`,
-        pihakTerkait:
+        pelanggan:
           created?.customers?.customer_name ||
-          activeCustomer?.customer_name ||
-          L("Pelanggan", "Customer"),
-        catatan: catatan.trim() || "Pengeluaran unit penjualan harian",
-        petugas:
-          created?.users?.full_name ||
-          user?.full_name ||
-          user?.username ||
-          "-",
+          custName.trim() ||
+          L("Pelanggan Umum", "Walk-in Customer"),
+        paymentType,
+        paymentMethod: isCredit
+          ? L(`Kredit (${tenorNum} Bln)`, `Credit (${tenorNum} Mos)`)
+          : paymentMethod.toUpperCase(),
+        petugas: user?.full_name || user?.username || "-",
+        items: resolvedCart.map((i) => ({ ...i })),
+        totalQty,
+        totalAmount,
+        paidNum: isCredit ? dpNum : paidNum,
+        changeAmount: isCredit ? 0 : changeAmount,
+        sisaPiutang,
+        dueDate: created?.due_date ? formatTanggalWib(created.due_date) : null,
       });
 
+      setCart([]);
+      setAmountPaid("");
+      setDpAmount(0);
       toast.success(
         L(
-          `Penjualan ${selectedBarang.nama} (-${qtyAngka} ${selectedBarang.satuan}) tersimpan ke database!`,
-          `Sale ${selectedBarang.nama} (-${qtyAngka} ${selectedBarang.satuan}) saved to database!`,
+          `Penjualan (${resolvedCart.length} item, -${totalQty} unit) tersimpan!`,
+          `Sale (${resolvedCart.length} items, -${totalQty} units) saved!`,
         ),
       );
     } catch (error) {
@@ -253,476 +365,640 @@ export default function TransaksiPenjualan() {
 
   return (
     <div className="space-y-4">
-      {/* Tab Switcher: Barang Pembelian | Barang Penjualan */}
-      <div className="inline-flex items-center rounded-full bg-slate-200/80 p-0.5">
-        <button
-          type="button"
-          onClick={() => navigate("/transaksi/pembelian")}
-          className="px-4 py-1.5 rounded-full text-xs font-semibold text-[#04132B] hover:bg-white/60 transition cursor-pointer"
-        >
-          {L("Barang Pembelian", "Purchase Transactions")}
-        </button>
-        <button
-          type="button"
-          className="px-4 py-1.5 rounded-full text-xs font-semibold bg-[#FF7A1A] text-white shadow-2xs cursor-pointer"
-        >
-          {L("Barang Penjualan", "Sales Transactions")}
-        </button>
-      </div>
-
-      {/* Baris Atas: Form Barang Keluar + Ringkasan Stok Terdampak & Pratinjau Keluar Terbaru */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        <div className="xl:col-span-8 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70">
-          <h2 className="text-sm sm:text-base font-bold text-[#04132B] mb-4">
-            {L("Form Barang Keluar", "Outbound Stock Form")}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm sm:text-base font-bold text-[#04132B]">
+            {L(
+              "Point-of-Sale Penjualan (Kasir)",
+              "Sales Point-of-Sale (Cashier)",
+            )}
           </h2>
-
-          <form onSubmit={handleSimpanDanCetak} className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-bold text-[#04132B] mb-1.5">
-                  {L("No. Transaksi", "Transaction No.")}
-                </label>
-                <input
-                  type="text"
-                  readOnly
-                  value={L(
-                    "Otomatis oleh Sistem (INV-...)",
-                    "Auto-generated by System (INV-...)",
-                  )}
-                  className="w-full px-3.5 py-2 rounded-lg bg-[#D5D8DE] border border-slate-300 text-xs sm:text-sm font-semibold text-[#04132B] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-[#04132B] mb-1.5">
-                  {L("Tujuan / Pelanggan", "Destination / Customer")}
-                </label>
-                <select
-                  value={activeCustomerId}
-                  onChange={(e) => setCustomerId(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs sm:text-sm font-semibold text-[#04132B] focus:outline-none focus:border-[#FF7A1A]"
-                >
-                  <option value="">
-                    {L("-- Pilih Pelanggan --", "-- Select Customer --")}
-                  </option>
-                  {customers.map((cust) => (
-                    <option key={cust.customer_id} value={cust.customer_id}>
-                      {cust.customer_name} ({cust.customer_code})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-[#04132B] mb-1.5">
-                  {L("Tanggal (WIB)", "Date (WIB)")}
-                </label>
-                <input
-                  type="date"
-                  value={tanggal}
-                  onChange={(e) => setTanggal(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs sm:text-sm font-semibold text-[#04132B] focus:outline-none focus:border-[#FF7A1A]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-[#04132B] mb-1.5">
-                  {L("Pilih Suku Cadang", "Select Spare Part")}
-                </label>
-                <select
-                  value={activeSku}
-                  onChange={(e) => setSelectedSku(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs sm:text-sm font-semibold text-[#04132B] focus:outline-none focus:border-[#FF7A1A]"
-                >
-                  <option value="">
-                    {L("-- Pilih Suku Cadang --", "-- Select Spare Part --")}
-                  </option>
-                  {barangList.map((item) => (
-                    <option key={item.product_id} value={item.sku}>
-                      {item.nama} ({item.sku})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-[#04132B] mb-1.5">
-                  {L("Jumlah Keluar", "Outbound Quantity")}
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  value={jumlahKeluar}
-                  onChange={(e) => setJumlahKeluar(e.target.value)}
-                  className={`w-full px-3.5 py-2 rounded-lg bg-white border text-xs sm:text-sm font-bold text-[#04132B] focus:outline-none ${
-                    melebihiStok
-                      ? "border-red-500 focus:border-red-500"
-                      : "border-slate-300 focus:border-[#FF7A1A]"
-                  }`}
-                />
-                {melebihiStok && selectedBarang && (
-                  <p className="mt-1 text-[11px] font-medium text-red-600">
-                    {L(
-                      `Melebihi stok layak (${stokSekarang} ${selectedBarang.satuan})`,
-                      `Exceeds sellable stock (${stokSekarang} ${selectedBarang.satuan})`,
-                    )}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-[#04132B] mb-1.5">
-                  {L("Catatan", "Notes")}
-                </label>
-                <input
-                  type="text"
-                  value={catatan}
-                  onChange={(e) => setCatatan(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs sm:text-sm font-medium text-[#04132B] focus:outline-none focus:border-[#FF7A1A]"
-                />
-              </div>
-            </div>
-
-            <div className="pt-2">
-              <button
-                type="submit"
-                disabled={saving}
-                className="w-full bg-[#FF7A1A] hover:bg-[#e5680e] active:scale-[0.995] text-white font-bold text-xs sm:text-sm py-2.5 px-5 rounded-xl shadow-xs transition cursor-pointer disabled:opacity-60"
-              >
-                {saving
-                  ? L("Menyimpan...", "Saving...")
-                  : L("Simpan & Cetak Bukti", "Save & Print Receipt")}
-              </button>
-            </div>
-          </form>
+          <p className="text-xs text-slate-500">
+            {L(
+              "Scan barcode SKU atau pilih produk. Pelanggan bayar Lunas data opsional; Kredit wajib data lengkap.",
+              "Scan SKU barcode or pick items. Customer data optional for Cash; required for Credit.",
+            )}
+          </p>
         </div>
 
-        <div className="xl:col-span-4 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70 flex flex-col justify-between gap-4">
-          <div>
-            <h2 className="text-sm sm:text-base font-bold text-[#04132B] mb-2.5">
-              {L("Ringkasan Stok Terdampak", "Affected Stock Summary")}
-            </h2>
-
-            <div className="rounded-xl bg-[#D9DCE2] p-3.5 text-[#04132B]">
-              <p className="text-xs font-bold text-[#04132B] mb-2">
-                {selectedBarang
-                  ? `${selectedBarang.nama} (${selectedBarang.sku})`
-                  : L("Memuat data barang...", "Loading item data...")}
-              </p>
-
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <div>
-                  <p className="text-[11px] text-slate-600">
-                    {L("Stok Sekarang:", "Current Stock:")}
-                  </p>
-                  <p className="font-bold text-[#04132B]">
-                    {stokSekarang} {selectedBarang?.satuan || "Unit"}
-                  </p>
-                </div>
-
-                <ArrowRight className="w-4 h-4 text-[#FF7A1A] shrink-0" />
-
-                <div className="text-right">
-                  <p className="text-[11px] font-bold text-[#04132B]">
-                    {L("Stok Baru:", "New Stock:")}
-                  </p>
-                  <p className="font-bold text-[#04132B]">
-                    {stokBaru} {selectedBarang?.satuan || "Unit"} (-{qtyAngka})
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <h3 className="text-xs sm:text-sm font-bold text-[#04132B] mb-2">
-              {L("Pratinjau Keluar Terbaru", "Latest Outbound Preview")}
-            </h3>
-
-            <div className="flex items-start gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 p-2.5">
-              <div className="w-8 h-10 rounded-md bg-white border border-slate-200 flex items-center justify-center text-slate-400 shrink-0 mt-0.5">
-                <FileText className="w-4 h-4" />
-              </div>
-
-              <div className="min-w-0 flex-1 space-y-1">
-                {previewList.length === 0 ? (
-                  <p className="text-[11px] text-slate-400">
-                    {L(
-                      "Belum ada transaksi penjualan.",
-                      "No sales transactions yet.",
-                    )}
-                  </p>
-                ) : (
-                  previewList.map((item) => (
-                    <p
-                      key={item.id}
-                      className="text-[11px] font-semibold text-[#04132B] truncate"
-                    >
-                      {item.summary}
-                    </p>
-                  ))
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
+        <Link
+          to="/transaksi/riwayat-penjualan"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-200 hover:border-[#FF7A1A] text-xs font-semibold text-[#04132B] shadow-2xs transition"
+        >
+          <History className="w-4 h-4 text-[#FF7A1A]" />
+          <span>{L("Lihat Riwayat Penjualan", "View Sales History")}</span>
+        </Link>
       </div>
 
-      {/* Baris Bawah: Riwayat Transaksi Penjualan */}
-      <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3.5">
-          <div>
-            <h2 className="text-sm sm:text-base font-bold text-[#04132B]">
-              {L("Riwayat Transaksi Penjualan", "Sales Transaction History")}
-            </h2>
-            <span className="text-xs text-slate-500">
-              {filteredRows.length}{" "}
-              {L(
-                "transaksi penjualan tercatat",
-                "sales transactions recorded",
-              )}
-            </span>
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+        {/* Kiri: Katalog Produk dengan Scan Barcode & Load More */}
+        <div className="xl:col-span-7 bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200/70 space-y-4">
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                ref={scanInputRef}
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setVisibleCount(CATALOG_BATCH);
+                }}
+                onKeyDown={handleSearchKeyDown}
+                placeholder={L(
+                  "Scan barcode SKU atau ketik nama barang lalu Enter...",
+                  "Scan SKU barcode or type item name & press Enter...",
+                )}
+                className="w-full pl-9 pr-4 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:border-[#FF7A1A]"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => scanInputRef.current?.focus()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#04132B] hover:bg-[#0b234d] text-white text-xs font-semibold shrink-0 cursor-pointer transition"
+            >
+              <ScanBarcode className="w-4 h-4 text-[#FF7A1A]" />
+              <span>Scan</span>
+            </button>
           </div>
 
-          <div className="relative w-full sm:w-64">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setCurrentPage(1);
-              }}
-              placeholder={L(
-                "Cari invoice, barang, pelanggan...",
-                "Search invoice, item, customer...",
-              )}
-              className="w-full pl-9 pr-4 py-1.5 rounded-full bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:border-[#FF7A1A]"
-            />
-          </div>
-        </div>
-
-        <div className="overflow-x-auto rounded-xl border border-slate-200/70">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-slate-50/90 border-b border-slate-200/70 text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                <th className="py-3 px-4">
-                  {L("No. Referensi", "Reference No.")}
-                </th>
-                <th className="py-3 px-4 text-center">{L("Jenis", "Type")}</th>
-                <th className="py-3 px-4 text-center">
-                  {L("Tanggal (WIB)", "Date (WIB)")}
-                </th>
-                <th className="py-3 px-4">Item & Qty</th>
-                <th className="py-3 px-4">{L("Pelanggan", "Customer")}</th>
-                <th className="py-3 px-4 text-center">
-                  {L("Petugas", "Staff")}
-                </th>
-                <th className="py-3 px-4 text-center">
-                  {L("Bukti", "Receipt")}
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-xs sm:text-sm text-slate-700">
-              {paginatedRows.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={7}
-                    className="py-8 text-center text-xs sm:text-sm text-slate-500"
-                  >
-                    {L(
-                      "Tidak ada transaksi penjualan yang cocok.",
-                      "No matching sales transactions.",
-                    )}
-                  </td>
-                </tr>
-              ) : (
-                paginatedRows.map((row) => (
-                  <tr
-                    key={row.id}
-                    className="hover:bg-slate-50/90 transition-colors"
-                  >
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <span className="inline-block px-2.5 py-0.5 rounded-md bg-slate-100 text-xs font-bold text-[#04132B]">
-                        {row.noReferensi}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-center whitespace-nowrap">
-                      <span className="inline-block min-w-[70px] px-3 py-0.5 rounded-full text-xs font-bold bg-red-50 text-red-700 ring-1 ring-red-200">
-                        {row.jenis}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-center text-slate-600 whitespace-nowrap">
-                      {row.tanggal}
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="font-semibold text-[#04132B]">
-                        {row.itemQty}
-                      </div>
-                      <div className="text-[11px] text-slate-500">
-                        {row.detailItem}
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 text-slate-600 whitespace-nowrap">
-                      {row.pihakTerkait}
-                    </td>
-                    <td className="py-3 px-4 text-center font-semibold text-[#04132B] whitespace-nowrap">
-                      {row.petugas}
-                    </td>
-                    <td className="py-3 px-4 text-center whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => setActiveBukti(row)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition cursor-pointer bg-slate-50 hover:bg-[#04132B] text-[#04132B] hover:text-white ring-1 ring-slate-200"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>{L("Lihat Bukti", "View Receipt")}</span>
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {totalPages > 1 && (
-          <div className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600">
-            <span>
-              {L("Halaman", "Page")}{" "}
-              <strong className="text-[#04132B]">{safePage}</strong>{" "}
-              {L("dari", "of")}{" "}
-              <strong className="text-[#04132B]">{totalPages}</strong>
-            </span>
-            <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {typeOptions.map((tp) => (
               <button
+                key={tp}
                 type="button"
-                disabled={safePage <= 1}
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer font-semibold"
+                onClick={() => {
+                  setSelectedType(tp);
+                  setVisibleCount(CATALOG_BATCH);
+                }}
+                className={`px-3 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${
+                  selectedType === tp
+                    ? "bg-[#04132B] text-white"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                }`}
               >
-                <ChevronLeft className="w-3.5 h-3.5" />
-                <span>{L("Sebelumnya", "Previous")}</span>
+                {tp === "ALL" ? L("Semua Tipe", "All Types") : tp}
               </button>
-              {Array.from({ length: totalPages }, (_, idx) => idx + 1).map(
-                (page) => (
-                  <button
-                    key={page}
-                    type="button"
-                    onClick={() => setCurrentPage(page)}
-                    className={`w-8 h-8 rounded-lg font-bold transition cursor-pointer ${
-                      page === safePage
-                        ? "bg-[#04132B] text-white"
-                        : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[480px] overflow-y-auto pr-1">
+            {visibleCatalog.length === 0 ? (
+              <div className="col-span-full py-10 text-center text-xs sm:text-sm text-slate-400">
+                {L("Barang tidak ditemukan.", "No matching spare parts found.")}
+              </div>
+            ) : (
+              visibleCatalog.map((item) => {
+                const inCart = resolvedCart.find(
+                  (c) => c.product_id === item.product_id,
+                );
+                const outOfStock = (item.stokLayak ?? 0) <= 0;
+                return (
+                  <div
+                    key={item.product_id}
+                    className={`rounded-xl border p-3 flex flex-col justify-between gap-2.5 transition ${
+                      outOfStock
+                        ? "border-slate-200 bg-slate-50 opacity-60"
+                        : inCart
+                          ? "border-[#FF7A1A] bg-orange-50/40"
+                          : "border-slate-200 bg-white hover:border-slate-300"
                     }`}
                   >
-                    {page}
-                  </button>
-                ),
-              )}
+                    <div>
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <span className="px-2 py-0.5 rounded bg-slate-100 text-[10px] font-bold text-[#04132B]">
+                          {item.sku}
+                        </span>
+                        <span className="text-[10px] font-semibold text-slate-500">
+                          {item.tipeMotor}
+                        </span>
+                      </div>
+                      <p className="text-xs font-bold text-[#04132B] line-clamp-2 leading-snug">
+                        {item.nama}
+                      </p>
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        {L("Stok:", "Stock:")}{" "}
+                        <strong
+                          className={
+                            outOfStock ? "text-red-600" : "text-[#04132B]"
+                          }
+                        >
+                          {item.stokLayak} {item.satuan}
+                        </strong>
+                      </p>
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold text-[#04132B]">
+                        {formatRupiah(item.hargaJual)}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={outOfStock}
+                        onClick={() => addToCart(item)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FF7A1A] hover:bg-[#e5680e] text-white text-[11px] font-bold cursor-pointer disabled:bg-slate-300 disabled:cursor-not-allowed transition"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>
+                          {outOfStock
+                            ? L("Habis", "Empty")
+                            : inCart
+                              ? `(${inCart.qty})`
+                              : L("Tambah", "Add")}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {remainingCount > 0 && (
+            <div className="pt-1 flex justify-center">
               <button
                 type="button"
-                disabled={safePage >= totalPages}
-                onClick={() =>
-                  setCurrentPage((p) => Math.min(totalPages, p + 1))
-                }
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer font-semibold"
+                onClick={() => setVisibleCount((c) => c + CATALOG_BATCH)}
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-[#04132B] cursor-pointer transition"
               >
-                <span>{L("Berikutnya", "Next")}</span>
-                <ChevronRight className="w-3.5 h-3.5" />
+                <ChevronDown className="w-4 h-4 text-[#FF7A1A]" />
+                <span>
+                  {L(
+                    `Muat Lebih Banyak (${remainingCount} barang tersisa)`,
+                    `Load More (${remainingCount} items remaining)`,
+                  )}
+                </span>
               </button>
             </div>
+          )}
+        </div>
+
+        {/* Kanan: Keranjang & Skema Lunas/Kredit */}
+        <form
+          onSubmit={handleSimpanDanCetak}
+          className="xl:col-span-5 bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200/70 space-y-3.5"
+        >
+          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div className="flex items-center gap-2">
+              <ShoppingBag className="w-5 h-5 text-[#FF7A1A]" />
+              <h3 className="text-sm sm:text-base font-bold text-[#04132B]">
+                {L("Keranjang Penjualan", "Sales Cart")}
+              </h3>
+            </div>
+            <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-xs font-bold text-[#04132B]">
+              {resolvedCart.length} {L("Item", "Items")}
+            </span>
           </div>
-        )}
+
+          <div className="space-y-2.5 max-h-[220px] overflow-y-auto pr-1">
+            {resolvedCart.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-200 p-5 text-center text-xs text-slate-400">
+                <ShoppingCart className="w-6 h-6 mx-auto mb-1.5 text-slate-300" />
+                {L(
+                  "Keranjang kosong. Scan barcode atau klik + Tambah.",
+                  "Cart is empty. Scan barcode or click + Add.",
+                )}
+              </div>
+            ) : (
+              resolvedCart.map((item) => (
+                <div
+                  key={item.product_id}
+                  className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 space-y-1.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#04132B] truncate">
+                        {item.nama}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        {item.sku} • {formatRupiah(item.unitPrice)} /{" "}
+                        {item.satuan}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeFromCart(item.product_id)}
+                      className="p-1 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateCartQty(
+                            item.product_id,
+                            item.qty - 1,
+                            item.stokSekarang,
+                          )
+                        }
+                        className="w-6 h-6 rounded-md bg-white border border-slate-300 flex items-center justify-center hover:bg-slate-100 cursor-pointer"
+                      >
+                        <Minus className="w-3 h-3" />
+                      </button>
+                      <input
+                        type="number"
+                        min="1"
+                        max={item.stokSekarang}
+                        value={item.qty}
+                        onChange={(e) =>
+                          updateCartQty(
+                            item.product_id,
+                            e.target.value,
+                            item.stokSekarang,
+                          )
+                        }
+                        className="w-12 text-center py-0.5 rounded-md border border-slate-300 bg-white text-xs font-bold text-[#04132B]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateCartQty(
+                            item.product_id,
+                            item.qty + 1,
+                            item.stokSekarang,
+                          )
+                        }
+                        className="w-6 h-6 rounded-md bg-white border border-slate-300 flex items-center justify-center hover:bg-slate-100 cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+                    </div>
+
+                    <span className="text-xs font-extrabold text-[#04132B]">
+                      {formatRupiah(item.subtotal)}
+                    </span>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5">
+            <label className="block text-[11px] font-bold text-[#04132B]">
+              {L("Skema Pembayaran Pelanggan", "Customer Payment Scheme")}
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setPaymentType("cash")}
+                className={`py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                  paymentType === "cash"
+                    ? "bg-[#04132B] text-white border-[#04132B]"
+                    : "bg-white text-slate-600 border-slate-300 hover:bg-slate-100"
+                }`}
+              >
+                {L("Lunas (Langsung)", "Paid in Full")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaymentType("credit")}
+                className={`py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                  paymentType === "credit"
+                    ? "bg-[#FF7A1A] text-white border-[#FF7A1A]"
+                    : "bg-white text-slate-600 border-slate-300 hover:bg-slate-100"
+                }`}
+              >
+                {L("Kredit / Tempo (Piutang)", "Credit / Receivable")}
+              </button>
+            </div>
+
+            {!isCredit ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    {L("Pelanggan (Opsional)", "Customer (Optional)")}
+                  </label>
+                  <select
+                    value={customerId}
+                    onChange={(e) => handleSelectCustomer(e.target.value)}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-[#04132B]"
+                  >
+                    <option value="">
+                      {L("Pelanggan Umum", "Walk-in Customer")}
+                    </option>
+                    {customers.map((cust) => (
+                      <option key={cust.customer_id} value={cust.customer_id}>
+                        {cust.customer_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    {L("Metode Bayar", "Payment Method")}
+                  </label>
+                  <select
+                    value={paymentMethod}
+                    onChange={(e) => setPaymentMethod(e.target.value)}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-[#04132B]"
+                  >
+                    <option value="cash">{L("Tunai (Cash)", "Cash")}</option>
+                    <option value="transfer">Transfer Bank</option>
+                    <option value="qris">QRIS</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    {L("Tanggal (WIB)", "Date (WIB)")}
+                  </label>
+                  <input
+                    type="date"
+                    value={tanggal}
+                    onChange={(e) => setTanggal(e.target.value)}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-[#04132B]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    {L("Uang Dibayar", "Amount Paid")}
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={amountPaid}
+                    onChange={(e) => setAmountPaid(e.target.value)}
+                    placeholder={String(totalAmount)}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-bold text-[#04132B]"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2.5 pt-1">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    {L(
+                      "Pilih Pelanggan Terdaftar / Isi Baru (Wajib Lengkap)",
+                      "Select Existing or Enter New Customer (Required)",
+                    )}
+                  </label>
+                  <select
+                    value={customerId}
+                    onChange={(e) => handleSelectCustomer(e.target.value)}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-[#04132B]"
+                  >
+                    <option value="">
+                      {L("+ Pelanggan Kredit Baru", "+ New Credit Customer")}
+                    </option>
+                    {customers
+                      .filter(
+                        (c) =>
+                          c.customer_name?.toLowerCase() !== "pelanggan umum",
+                      )
+                      .map((cust) => (
+                        <option key={cust.customer_id} value={cust.customer_id}>
+                          {cust.customer_name} ({cust.phone_number || "-"})
+                        </option>
+                      ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    required
+                    value={custName}
+                    onChange={(e) => setCustName(e.target.value)}
+                    placeholder={L("Nama Pelanggan *", "Customer Name *")}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-[#04132B]"
+                  />
+                  <input
+                    type="text"
+                    required
+                    value={custPhone}
+                    onChange={(e) => setCustPhone(e.target.value)}
+                    placeholder={L("No. HP / WA *", "Phone / WA *")}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-[#04132B]"
+                  />
+                  <input
+                    type="text"
+                    required
+                    value={custAddress}
+                    onChange={(e) => setCustAddress(e.target.value)}
+                    placeholder={L("Alamat Lengkap *", "Full Address *")}
+                    className="sm:col-span-2 w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-xs text-[#04132B]"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      {L("DP Bulan ke-1 (Rp) *", "Month-1 DP (Rp) *")}
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      required
+                      value={dpAmount}
+                      onChange={(e) => setDpAmount(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-bold text-[#04132B]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      {L("Tenor (Bulan)", "Tenor (Months)")}
+                    </label>
+                    <select
+                      value={tenorMonths}
+                      onChange={(e) => setTenorMonths(Number(e.target.value))}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-bold text-[#04132B]"
+                    >
+                      {[2, 3, 6, 12].map((m) => (
+                        <option key={m} value={m}>
+                          {m} {L("Bulan", "Months")}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-900 space-y-0.5">
+                  <div className="flex justify-between font-bold">
+                    <span>{L("Sisa Piutang Pelanggan:", "Remaining Receivable:")}</span>
+                    <span>{formatRupiah(sisaPiutang)}</span>
+                  </div>
+                  <div className="flex justify-between text-amber-800">
+                    <span>{L("Cicilan / Bulan:", "Monthly Installment:")}</span>
+                    <span className="font-semibold">
+                      {formatRupiah(cicilanPerBulan)} / {L("bln", "mo")}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold text-[#04132B] mb-1">
+              {L("Catatan", "Notes")}
+            </label>
+            <input
+              type="text"
+              value={catatan}
+              onChange={(e) => setCatatan(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-xs text-[#04132B] focus:outline-none focus:border-[#FF7A1A]"
+            />
+          </div>
+
+          <div className="rounded-xl bg-[#04132B] text-white p-3.5 space-y-1.5">
+            <div className="flex justify-between text-xs text-slate-300">
+              <span>{L("Total Unit", "Total Units")}</span>
+              <span className="font-bold text-white">
+                {totalQty} {L("Unit", "Units")}
+              </span>
+            </div>
+            <div className="flex justify-between text-sm font-extrabold">
+              <span>{L("Total Tagihan", "Total Bill")}</span>
+              <span className="text-[#FF7A1A]">
+                {formatRupiah(totalAmount)}
+              </span>
+            </div>
+            {!isCredit && amountPaid !== "" && (
+              <div className="flex justify-between text-xs text-emerald-300 pt-1 border-t border-white/10">
+                <span>{L("Kembalian", "Change")}</span>
+                <span className="font-bold">{formatRupiah(changeAmount)}</span>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="submit"
+            disabled={saving || resolvedCart.length === 0}
+            className="w-full bg-[#FF7A1A] hover:bg-[#e5680e] active:scale-[0.995] text-white font-bold text-xs sm:text-sm py-2.5 px-5 rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50"
+          >
+            {saving
+              ? L("Menyimpan...", "Saving...")
+              : L("Simpan & Cetak Nota", "Save & Print Receipt")}
+          </button>
+        </form>
       </div>
 
-      {/* Modal Pratinjau & Cetak Struk Bukti Transaksi */}
+      {/* Modal Struk Nota Penjualan + Kebijakan Retur + Barcode */}
       {activeBukti && (
         <div
           onClick={() => setActiveBukti(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40"
+          className="!mt-0 fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="printable-receipt bg-white rounded-2xl w-full max-w-sm p-5 shadow-xl border border-slate-200"
+            className="printable-receipt bg-white rounded-2xl w-full max-w-sm p-5 shadow-xl border border-slate-200 max-h-[90vh] overflow-y-auto"
           >
-            <div className="flex items-center justify-between pb-3 border-b border-dashed border-slate-300">
-              <div>
-                <h3 className="text-base font-bold text-[#04132B]">
-                  {L("MotoStock • Nota Penjualan", "MotoStock • Sales Receipt")}
-                </h3>
-                <p className="text-xs font-semibold text-slate-600">
-                  {activeBukti.noReferensi}
-                </p>
-              </div>
+            <div className="text-center pb-3 border-b border-dashed border-slate-300 relative">
               <button
                 type="button"
                 onClick={() => setActiveBukti(null)}
-                className="no-print p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-                aria-label={L("Tutup Bukti", "Close Receipt")}
+                className="no-print absolute right-0 top-0 p-1 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
+              <p className="text-sm font-extrabold text-[#04132B] uppercase">
+                MotoStock Spare Parts
+              </p>
+              <p className="text-[11px] text-slate-500">
+                {L("NOTA PENJUALAN RESMI", "OFFICIAL SALES RECEIPT")}
+              </p>
+              <p className="text-xs font-bold text-[#FF7A1A] mt-0.5">
+                {activeBukti.noReferensi}
+              </p>
             </div>
 
-            <div className="mt-3.5 space-y-2 text-xs bg-slate-50 rounded-xl p-3.5 border border-slate-100">
-              <div className="flex justify-between gap-2">
-                <span className="text-slate-500">{L("Jenis", "Type")}</span>
-                <span className="font-bold text-[#04132B]">
-                  {activeBukti.jenis}
-                </span>
-              </div>
-              <div className="flex justify-between gap-2">
+            <div className="mt-3 space-y-1.5 text-xs">
+              <div className="flex justify-between">
                 <span className="text-slate-500">{L("Tanggal", "Date")}</span>
-                <span className="font-semibold text-slate-800 text-right">
+                <span className="font-semibold text-slate-800">
                   {activeBukti.tanggal}
                 </span>
               </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-slate-500">{L("Barang", "Item")}</span>
-                <span className="font-semibold text-slate-800 text-right">
-                  {activeBukti.itemQty}
-                </span>
-              </div>
-              <div className="flex justify-between gap-2">
-                <span className="text-slate-500">
-                  {L("Rincian", "Details")}
-                </span>
-                <span className="font-semibold text-slate-800 text-right">
-                  {activeBukti.detailItem}
-                </span>
-              </div>
-              <div className="flex justify-between gap-2">
+              <div className="flex justify-between">
                 <span className="text-slate-500">
                   {L("Pelanggan", "Customer")}
                 </span>
-                <span className="font-semibold text-slate-800 text-right">
-                  {activeBukti.pihakTerkait}
+                <span className="font-semibold text-slate-800">
+                  {activeBukti.pelanggan}
                 </span>
               </div>
-              <div className="flex justify-between gap-2">
+              <div className="flex justify-between">
+                <span className="text-slate-500">
+                  {L("Pembayaran", "Payment")}
+                </span>
+                <span className="font-bold text-[#04132B]">
+                  {activeBukti.paymentMethod}
+                </span>
+              </div>
+              <div className="flex justify-between">
                 <span className="text-slate-500">{L("Petugas", "Staff")}</span>
-                <span className="font-semibold text-slate-800 text-right">
+                <span className="font-semibold text-slate-800">
                   {activeBukti.petugas}
-                </span>
-              </div>
-              <div className="pt-1.5 border-t border-dashed border-slate-300">
-                <span className="text-slate-500 block">
-                  {L("Catatan", "Notes")}
-                </span>
-                <span className="font-medium text-slate-700">
-                  {activeBukti.catatan}
                 </span>
               </div>
             </div>
 
-            <p className="mt-3 text-center text-[10px] text-slate-400">
-              {L(
-                "Terima kasih telah berbelanja di MotoStock",
-                "Thank you for shopping at MotoStock",
+            <div className="mt-3 pt-2.5 border-t border-dashed border-slate-300 space-y-2 text-xs">
+              {activeBukti.items.map((item) => (
+                <div key={item.product_id} className="flex justify-between gap-2">
+                  <div>
+                    <p className="font-bold text-[#04132B]">{item.nama}</p>
+                    <p className="text-[11px] text-slate-500">
+                      {item.qty} {item.satuan} x {formatRupiah(item.unitPrice)}
+                    </p>
+                  </div>
+                  <span className="font-bold text-[#04132B] whitespace-nowrap">
+                    {formatRupiah(item.subtotal)}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-3 pt-2.5 border-t border-dashed border-slate-300 space-y-1 text-xs">
+              <div className="flex justify-between font-extrabold text-sm text-[#04132B]">
+                <span>Total ({activeBukti.totalQty} Unit)</span>
+                <span>{formatRupiah(activeBukti.totalAmount)}</span>
+              </div>
+              <div className="flex justify-between text-slate-600">
+                <span>
+                  {activeBukti.paymentType === "credit"
+                    ? "DP"
+                    : L("Dibayar", "Paid")}
+                </span>
+                <span>{formatRupiah(activeBukti.paidNum)}</span>
+              </div>
+              {activeBukti.paymentType === "credit" ? (
+                <>
+                  <div className="flex justify-between font-bold text-amber-700">
+                    <span>{L("Sisa Piutang", "Remaining Receivable")}</span>
+                    <span>{formatRupiah(activeBukti.sisaPiutang)}</span>
+                  </div>
+                  {activeBukti.dueDate && (
+                    <div className="flex justify-between text-slate-500">
+                      <span>{L("Jatuh Tempo", "Due Date")}</span>
+                      <span>{activeBukti.dueDate}</span>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="flex justify-between text-slate-600">
+                  <span>{L("Kembalian", "Change")}</span>
+                  <span>{formatRupiah(activeBukti.changeAmount)}</span>
+                </div>
               )}
-            </p>
+            </div>
+
+            <div className="mt-3 rounded-lg bg-slate-100 border border-slate-200 px-3 py-2 text-center text-[10px] font-bold text-[#04132B]">
+              {L(
+                "PERHATIAN: Barang yang sudah dibeli TIDAK dapat dikembalikan (kecuali garansi cacat pabrik saat serah terima).",
+                "NOTICE: Purchased items CANNOT be returned (except factory defect warranty at handover).",
+              )}
+            </div>
+
+            <div className="mt-3 flex justify-center">
+              <BarcodeSvg value={activeBukti.noReferensi} height={36} />
+            </div>
 
             <div className="no-print mt-4 flex items-center justify-end gap-2">
               <button

@@ -12,6 +12,7 @@ import {
   Repeat,
   FileText,
   Receipt,
+  UserCog,
   Settings,
   LogOut,
   Wrench,
@@ -23,18 +24,26 @@ import { useAuth } from "../../context/AuthContext";
 import { useSettings } from "../../context/useSettings";
 
 const navLinkClass = ({ isActive }) =>
-  `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition duration-200 ${
+  `flex items-center gap-3 px-3.5 py-2 rounded-xl text-sm font-medium transition duration-200 ${
     isActive
       ? "bg-slate-600/75 text-white shadow-sm"
       : "text-slate-200 hover:bg-white/10 hover:text-white"
   }`;
 
 const subLinkClass = ({ isActive }) =>
-  `group flex items-center justify-between pl-4 pr-3 py-2 rounded-xl text-sm transition duration-200 ${
+  `group flex items-center justify-between px-3 py-1.5 rounded-xl text-[13px] whitespace-nowrap transition duration-200 ${
     isActive
-      ? "bg-[#FF7A1A]/20 text-white font-semibold border-l-2 border-[#FF7A1A]"
+      ? "bg-[#FF7A1A]/20 text-white font-semibold"
       : "text-slate-300 hover:bg-white/10 hover:text-white"
   }`;
+
+function SectionLabel({ label }) {
+  return (
+    <p className="px-3.5 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400/90 select-none">
+      {label}
+    </p>
+  );
+}
 
 function BrandLogo({ size = "lg" }) {
   const { settings } = useSettings();
@@ -71,9 +80,7 @@ function DropdownPanel({ isOpen, children }) {
       }`}
     >
       <div className="overflow-hidden">
-        <div className="ml-6 pl-2.5 border-l border-white/15 space-y-1 py-0.5">
-          {children}
-        </div>
+        <div className="pl-2 space-y-1 py-0.5">{children}</div>
       </div>
     </div>
   );
@@ -82,20 +89,21 @@ function DropdownPanel({ isOpen, children }) {
 export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { logout } = useAuth() || {};
-  const { t } = useSettings();
+  const { user, logout } = useAuth() || {};
+  const { settings, t } = useSettings();
+  const isEnglish = settings?.system_language?.startsWith("English");
+
+  const role = user?.role;
+  const isAdmin = role === "admin";
+  const isWarehouse = role === "warehouse";
+  const isCashier = role === "cashier";
 
   const isTransaksiRoute = location.pathname.startsWith("/transaksi");
-  const isLaporanRoute = location.pathname.startsWith("/laporan");
-
   const [manualOpenKey, setManualOpenKey] = useState(null);
-
   const isTransaksiOpen = isTransaksiRoute || manualOpenKey === "transaksi";
-  const isLaporanOpen = isLaporanRoute || manualOpenKey === "laporan";
 
   const toggleMenu = (key) => {
-    const currentlyOpen = key === "transaksi" ? isTransaksiOpen : isLaporanOpen;
-    setManualOpenKey(currentlyOpen ? null : key);
+    setManualOpenKey(isTransaksiOpen ? null : key);
   };
 
   const handleLogout = () => {
@@ -123,58 +131,52 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
     };
 
     return (
-      <nav className="space-y-1">
-        <NavLink
-          to="/dashboard"
-          onClick={handleOtherNavClick}
-          className={navLinkClass}
-        >
+      <nav className="space-y-0.5">
+        <SectionLabel
+          label={isEnglish ? "Overview & Analytics" : "Overview & Analitik"}
+        />
+        <NavLink to="/dashboard" onClick={handleOtherNavClick} className={navLinkClass}>
           <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
             <LayoutGrid className="w-4 h-4" />
           </span>
           <span>{t("navDashboard")}</span>
         </NavLink>
 
-        <NavLink
-          to="/forecasting"
-          onClick={handleOtherNavClick}
-          className={navLinkClass}
-        >
-          <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
-            <TrendingUp className="w-4 h-4" />
-          </span>
-          <span>{t("navForecasting")}</span>
-        </NavLink>
+        {(isAdmin || isWarehouse) && (
+          <NavLink to="/forecasting" onClick={handleOtherNavClick} className={navLinkClass}>
+            <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
+              <TrendingUp className="w-4 h-4" />
+            </span>
+            <span>{t("navForecasting")}</span>
+          </NavLink>
+        )}
 
-        <NavLink
-          to="/data-barang"
-          onClick={handleOtherNavClick}
-          className={navLinkClass}
-        >
+        <SectionLabel label="Master Data" />
+        <NavLink to="/data-barang" onClick={handleOtherNavClick} className={navLinkClass}>
           <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
             <Package className="w-4 h-4" />
           </span>
           <span>{t("navDataBarang")}</span>
         </NavLink>
 
-        <NavLink
-          to="/data-supplier"
-          onClick={handleOtherNavClick}
-          className={navLinkClass}
-        >
-          <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
-            <Users className="w-4 h-4" />
-          </span>
-          <span>{t("navDataSupplier")}</span>
-        </NavLink>
+        {(isAdmin || isWarehouse) && (
+          <NavLink to="/data-supplier" onClick={handleOtherNavClick} className={navLinkClass}>
+            <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
+              <Users className="w-4 h-4" />
+            </span>
+            <span>{t("navDataSupplier")}</span>
+          </NavLink>
+        )}
 
-        {/* Dropdown Transaksi */}
-        <div className="pt-0.5">
+        <SectionLabel
+          label={isEnglish ? "Operations & Transactions" : "Operasional & Transaksi"}
+        />
+        <div>
           <button
             type="button"
             onClick={() => toggleMenu("transaksi")}
             aria-expanded={isTransaksiOpen}
-            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition duration-200 cursor-pointer ${
+            className={`w-full flex items-center justify-between px-3.5 py-2 rounded-xl text-sm font-medium transition duration-200 cursor-pointer ${
               isTransaksiRoute
                 ? "bg-white/10 text-white"
                 : "text-slate-200 hover:bg-white/10 hover:text-white"
@@ -194,143 +196,125 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
           </button>
 
           <DropdownPanel isOpen={isTransaksiOpen}>
-            <NavLink
-              to="/transaksi/pembelian"
-              onClick={() => handleSubNavClick("transaksi")}
-              className={subLinkClass}
-            >
-              {({ isActive }) => (
-                <>
-                  <span className="flex items-center gap-2.5">
-                    <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
-                      <ArrowDownToLine className="w-3.5 h-3.5" />
+            {(isAdmin || isWarehouse) && (
+              <NavLink
+                to="/transaksi/pembelian"
+                onClick={() => handleSubNavClick("transaksi")}
+                className={subLinkClass}
+              >
+                {({ isActive }) => (
+                  <>
+                    <span className="flex items-center gap-2.5">
+                      <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
+                        <ArrowDownToLine className="w-3.5 h-3.5" />
+                      </span>
+                      <span>{t("navTransaksiPembelian")}</span>
                     </span>
-                    <span>{t("navTransaksiPembelian")}</span>
-                  </span>
-                  {isActive && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
-                  )}
-                </>
-              )}
-            </NavLink>
+                    {isActive && <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A] shrink-0" />}
+                  </>
+                )}
+              </NavLink>
+            )}
 
-            <NavLink
-              to="/transaksi/penjualan"
-              onClick={() => handleSubNavClick("transaksi")}
-              className={subLinkClass}
-            >
-              {({ isActive }) => (
-                <>
-                  <span className="flex items-center gap-2.5">
-                    <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
-                      <ArrowUpFromLine className="w-3.5 h-3.5" />
+            {(isAdmin || isCashier) && (
+              <NavLink
+                to="/transaksi/penjualan"
+                onClick={() => handleSubNavClick("transaksi")}
+                className={subLinkClass}
+              >
+                {({ isActive }) => (
+                  <>
+                    <span className="flex items-center gap-2.5">
+                      <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
+                        <ArrowUpFromLine className="w-3.5 h-3.5" />
+                      </span>
+                      <span>{t("navTransaksiPenjualan")}</span>
                     </span>
-                    <span>{t("navTransaksiPenjualan")}</span>
-                  </span>
-                  {isActive && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
-                  )}
-                </>
-              )}
-            </NavLink>
+                    {isActive && <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A] shrink-0" />}
+                  </>
+                )}
+              </NavLink>
+            )}
+
+            {(isAdmin || isWarehouse) && (
+              <NavLink
+                to="/transaksi/riwayat-pembelian"
+                onClick={() => handleSubNavClick("transaksi")}
+                className={subLinkClass}
+              >
+                {({ isActive }) => (
+                  <>
+                    <span className="flex items-center gap-2.5">
+                      <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
+                        <FileText className="w-3.5 h-3.5" />
+                      </span>
+                      <span>{isEnglish ? "Purchase History" : "Riwayat Pembelian"}</span>
+                    </span>
+                    {isActive && <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A] shrink-0" />}
+                  </>
+                )}
+              </NavLink>
+            )}
+
+            {(isAdmin || isCashier) && (
+              <NavLink
+                to="/transaksi/riwayat-penjualan"
+                onClick={() => handleSubNavClick("transaksi")}
+                className={subLinkClass}
+              >
+                {({ isActive }) => (
+                  <>
+                    <span className="flex items-center gap-2.5">
+                      <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
+                        <FileText className="w-3.5 h-3.5" />
+                      </span>
+                      <span>{isEnglish ? "Sales History" : "Riwayat Penjualan"}</span>
+                    </span>
+                    {isActive && <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A] shrink-0" />}
+                  </>
+                )}
+              </NavLink>
+            )}
           </DropdownPanel>
         </div>
 
-        <NavLink
-          to="/return-barang"
-          onClick={handleOtherNavClick}
-          className={navLinkClass}
-        >
+        <NavLink to="/return-barang" onClick={handleOtherNavClick} className={navLinkClass}>
           <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
             <Repeat className="w-4 h-4" />
           </span>
           <span>{t("navReturnBarang")}</span>
         </NavLink>
 
-        {/* Dropdown Laporan */}
-        <div className="pt-0.5">
-          <button
-            type="button"
-            onClick={() => toggleMenu("laporan")}
-            aria-expanded={isLaporanOpen}
-            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition duration-200 cursor-pointer ${
-              isLaporanRoute
-                ? "bg-white/10 text-white"
-                : "text-slate-200 hover:bg-white/10 hover:text-white"
-            }`}
-          >
-            <span className="flex items-center gap-3">
-              <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
-                <FileText className="w-4 h-4" />
-              </span>
-              <span>{t("navLaporan")}</span>
+        <SectionLabel
+          label={isEnglish ? "Reports & Archives" : "Laporan & Arsip"}
+        />
+        {isAdmin && (
+          <NavLink to="/laporan" onClick={handleOtherNavClick} className={navLinkClass}>
+            <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
+              <FileText className="w-4 h-4" />
             </span>
-            <ChevronDown
-              className={`w-4 h-4 text-slate-300 transition-transform duration-300 ${
-                isLaporanOpen ? "rotate-180 text-[#FF7A1A]" : ""
-              }`}
-            />
-          </button>
+            <span>{t("navLaporan")}</span>
+          </NavLink>
+        )}
 
-          <DropdownPanel isOpen={isLaporanOpen}>
-            <NavLink
-              to="/laporan/pembelian"
-              onClick={() => handleSubNavClick("laporan")}
-              className={subLinkClass}
-            >
-              {({ isActive }) => (
-                <>
-                  <span className="flex items-center gap-2.5">
-                    <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
-                      <FileText className="w-3.5 h-3.5" />
-                    </span>
-                    <span>{t("navLaporanPembelian")}</span>
-                  </span>
-                  {isActive && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
-                  )}
-                </>
-              )}
-            </NavLink>
-
-            <NavLink
-              to="/laporan/penjualan"
-              onClick={() => handleSubNavClick("laporan")}
-              className={subLinkClass}
-            >
-              {({ isActive }) => (
-                <>
-                  <span className="flex items-center gap-2.5">
-                    <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
-                      <FileText className="w-3.5 h-3.5" />
-                    </span>
-                    <span>{t("navLaporanPenjualan")}</span>
-                  </span>
-                  {isActive && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
-                  )}
-                </>
-              )}
-            </NavLink>
-          </DropdownPanel>
-        </div>
-
-        <NavLink
-          to="/bukti-transaksi"
-          onClick={handleOtherNavClick}
-          className={navLinkClass}
-        >
+        <NavLink to="/history" onClick={handleOtherNavClick} className={navLinkClass}>
           <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
             <Receipt className="w-4 h-4" />
           </span>
-          <span>{t("navBuktiTransaksi")}</span>
+          <span>{isEnglish ? "History & Audit" : "History"}</span>
         </NavLink>
 
-        <NavLink
-          to="/pengaturan"
-          onClick={handleOtherNavClick}
-          className={navLinkClass}
-        >
+        <SectionLabel label={isEnglish ? "System & Accounts" : "Sistem & Akun"} />
+        {isAdmin && (
+          <NavLink to="/manajemen-users" onClick={handleOtherNavClick} className={navLinkClass}>
+            <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
+              <UserCog className="w-4 h-4" />
+            </span>
+            <span>{isEnglish ? "User Management" : "Manajemen Users"}</span>
+          </NavLink>
+        )}
+
+        <NavLink to="/pengaturan" onClick={handleOtherNavClick} className={navLinkClass}>
           <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
             <Settings className="w-4 h-4" />
           </span>
@@ -342,16 +326,13 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
 
   return (
     <>
-      {/* Sidebar Desktop */}
       <aside className="hidden lg:flex w-64 h-full shrink-0 bg-[#04132B] text-white rounded-3xl p-4 flex-col justify-between shadow-lg overflow-hidden">
         <div className="flex items-center gap-3 pb-3.5 border-b border-white/15 shrink-0">
           <BrandLogo size="lg" />
-          <span className="text-xl font-extrabold tracking-tight text-white">
-            MotoStock
-          </span>
+          <span className="text-xl font-extrabold tracking-tight text-white">MotoStock</span>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex-1 min-h-0 overflow-y-auto py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {navContent(false)}
         </div>
 
@@ -367,20 +348,14 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
         </div>
       </aside>
 
-      {/* Sidebar Mobile */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div
-            className="fixed inset-0 bg-black/40"
-            onClick={onCloseMobileMenu}
-          />
+          <div className="fixed inset-0 bg-black/40" onClick={onCloseMobileMenu} />
           <aside className="relative z-10 w-64 max-w-[80vw] h-full bg-[#04132B] text-white rounded-r-3xl p-4 flex flex-col justify-between shadow-2xl overflow-hidden">
             <div className="flex items-center justify-between pb-3.5 border-b border-white/15 shrink-0">
               <div className="flex items-center gap-2.5">
                 <BrandLogo size="sm" />
-                <span className="text-lg font-extrabold text-white">
-                  MotoStock
-                </span>
+                <span className="text-lg font-extrabold text-white">MotoStock</span>
               </div>
               <button
                 type="button"
@@ -392,7 +367,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
               </button>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="flex-1 min-h-0 overflow-y-auto py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {navContent(true)}
             </div>
 

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Search,
   X,
@@ -81,9 +82,22 @@ export default function DataBarang() {
 
   const [categories, setCategories] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchParams] = useSearchParams();
+  const [searchQuery, setSearchQuery] = useState(
+    () => searchParams.get("search") || "",
+  );
   const [selectedTipe, setSelectedTipe] = useState("Semua Tipe");
   const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    const q = searchParams.get("search");
+    if (q === null) return;
+    const timer = setTimeout(() => {
+      setSearchQuery(q);
+      setCurrentPage(1);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [searchParams]);
 
   const [modalMode, setModalMode] = useState(null);
   const [formBarang, setFormBarang] = useState(emptyBarangForm);
@@ -722,7 +736,7 @@ export default function DataBarang() {
       {modalMode && (
         <div
           onClick={handleCloseModal}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[1px]"
+          className="!mt-0 fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[1px]"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -1017,7 +1031,7 @@ export default function DataBarang() {
             setShowCategoryModal(false);
             setEditingCatId(null);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[1px]"
+          className="!mt-0 fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[1px]"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -1149,7 +1163,7 @@ export default function DataBarang() {
       {deleteTarget && (
         <div
           onClick={() => !deleting && setDeleteTarget(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[1px]"
+          className="!mt-0 fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[1px]"
         >
           <div
             onClick={(e) => e.stopPropagation()}

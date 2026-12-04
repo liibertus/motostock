@@ -1,10 +1,9 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ResponsiveContainer,
-  ComposedChart,
+  BarChart,
   Bar,
-  Line,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -12,10 +11,24 @@ import {
   PieChart,
   Pie,
   Cell,
+  Legend,
 } from "recharts";
-import { ArrowUpRight } from "lucide-react";
+import {
+  ArrowUpRight,
+  Package,
+  Users,
+  ShoppingBag,
+  Repeat,
+  TrendingUp,
+  History,
+} from "lucide-react";
+import api from "../api/axios";
 import { useInventory } from "../context/useInventory";
 import { useSettings } from "../context/useSettings";
+import { formatTanggalWib } from "../utils/dateWib";
+
+const formatRupiah = (val) =>
+  `Rp ${Math.round(Number(val || 0)).toLocaleString("id-ID")}`;
 
 const getStatusBadge = (status) => {
   switch (status) {
@@ -29,224 +42,388 @@ const getStatusBadge = (status) => {
 };
 
 const getStatusLabel = (stokLayak, batasMin) => {
-  if (stokLayak <= batasMin) return "Kritis";
-  if (stokLayak <= batasMin + 3) return "Menipis";
+  if (stokLayak <= Math.floor(batasMin / 2) || stokLayak === 0) return "Kritis";
+  if (stokLayak <= batasMin) return "Menipis";
   return "Aman";
 };
 
 export default function Dashboard() {
-  const { barangList, returnHistory, weeklyTrend, metrics } = useInventory();
-  const { settings, t, isEnglish } = useSettings();
+  const { barangList, returnHistory, metrics } = useInventory();
+  const { settings } = useSettings();
 
-  const trenLegends = useMemo(
+  const isEnglish = settings?.system_language?.startsWith("English");
+  const L = (id, en) => (isEnglish ? en : id);
+
+  const [summary, setSummary] = useState(null);
+  const [activeSegment, setActiveSegment] = useState("ALL");
+  const [trendMode, setTrendMode] = useState("type"); // "type" | "sold" | "purchased"
+
+  useEffect(() => {
+    const loadSummary = async () => {
+      try {
+        const res = await api.get("/dashboard/summary");
+        setSummary(res.data?.data || null);
+      } catch {
+        // Fallback ke metrics InventoryContext jika endpoint belum merespons
+      }
+    };
+    loadSummary();
+  }, []);
+
+  const cards = summary?.cards || {};
+  const totalSku = cards.total_sku ?? metrics.totalSku;
+  const totalLayakJual = cards.total_layak_jual ?? metrics.totalUnitLayak;
+  const kritisCount = cards.kritis_count ?? metrics.kritisCount;
+  const menipisCount = cards.menipis_count ?? metrics.menipisCount;
+  const amanCount =
+    cards.aman_count ?? Math.max(0, totalSku - kritisCount - menipisCount);
+  const totalMasuk30d = cards.barang_masuk_30d ?? 0;
+  const totalKeluar30d = cards.barang_keluar_30d ?? 0;
+  const totalDamagedStock = cards.total_damaged_stock ?? metrics.totalUnitRusak;
+  const totalReturnCount = cards.total_return_count ?? returnHistory.length;
+
+  const statusStokData = useMemo(
     () => [
-      { label: isEnglish ? "Incoming" : "Barang Masuk", color: "#FF7A1A", type: "bar" },
-      { label: isEnglish ? "Outgoing" : "Barang Keluar", color: "#04132B", type: "bar" },
-      { label: isEnglish ? "End Stock" : "Stok Akhir", color: "#FACC15", type: "bar" },
-      { label: isEnglish ? "Forecast A" : "Prediksi A", color: "#0F172A", type: "line" },
-      { label: isEnglish ? "Forecast B" : "Prediksi B", color: "#EA580C", type: "line" },
+      { name: L("Kritis", "Critical"), value: kritisCount, color: "#EF4444" },
+      { name: L("Menipis", "Low"), value: menipisCount, color: "#FF7A1A" },
+      { name: L("Aman", "Safe"), value: amanCount, color: "#1E293B" },
     ],
-    [isEnglish],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [kritisCount, menipisCount, amanCount, isEnglish],
   );
 
-  const statusStokData = useMemo(() => {
-    const amanCount = Math.max(
-      0,
-      metrics.totalSku - metrics.kritisCount - metrics.menipisCount,
-    );
-    return [
-      { name: t("dashCritical"), value: metrics.kritisCount, color: "#EF4444" },
-      { name: t("dashWarning"), value: metrics.menipisCount, color: "#FF7A1A" },
-      { name: t("dashSafe"), value: amanCount, color: "#1E293B" },
-    ];
-  }, [metrics, t]);
+  const trendingByType = useMemo(
+    () => summary?.trending_by_type || [],
+    [summary],
+  );
+  const topSoldProducts = useMemo(
+    () =>
+      (summary?.top_sold_products || []).map((p) => ({
+        label:
+          p.product_name.length > 18
+            ? `${p.product_name.slice(0, 18)}…`
+            : p.product_name,
+        fullName: `${p.product_name} (${p.sku_code})`,
+        terjual: p.qty_sold,
+      })),
+    [summary],
+  );
+  const topPurchasedProducts = useMemo(
+    () =>
+      (summary?.top_purchased_products || []).map((p) => ({
+        label:
+          p.product_name.length > 18
+            ? `${p.product_name.slice(0, 18)}…`
+            : p.product_name,
+        fullName: `${p.product_name} (${p.sku_code})`,
+        terbeli: p.qty_purchased,
+      })),
+    [summary],
+  );
 
   const stokKritisRows = useMemo(() => {
-    return [...barangList]
-      .sort((a, b) => a.stokLayak - b.stokLayak)
-      .map((item) => ({
-        sku: item.sku,
-        nama: item.nama,
-        tipeMotor: item.tipeMotor,
-        stokLayak: item.stokLayak,
-        stokRusak: item.stokRusak,
-        status: getStatusLabel(item.stokLayak, item.batasMin),
-      }));
-  }, [barangList]);
+    const source = summary?.low_stock_alerts?.length
+      ? summary.low_stock_alerts.map((item) => ({
+          sku: item.sku_code,
+          nama: item.product_name,
+          tipeMotor: item.vehicle_type,
+          stokLayak: item.current_stock,
+          stokRusak: item.damaged_stock,
+          status: item.status,
+        }))
+      : barangList.map((item) => ({
+          sku: item.sku,
+          nama: item.nama,
+          tipeMotor: item.tipeMotor,
+          stokLayak: item.stokLayak,
+          stokRusak: item.stokRusak,
+          status: getStatusLabel(item.stokLayak, item.batasMin),
+        }));
+    return source;
+  }, [summary, barangList]);
 
-  const translateStatus = (status) => {
-    if (status === "Kritis") return t("dashCritical");
-    if (status === "Menipis") return t("dashWarning");
-    return t("dashSafe");
-  };
+  const recentLogs = summary?.recent_stock_logs || [];
+  const showCharts = settings?.show_dashboard_charts !== false;
 
-  const totalSku = metrics.totalSku;
-  const kritisCount = metrics.kritisCount;
-  const menipisCount = metrics.menipisCount;
-  const amanCount = Math.max(0, totalSku - kritisCount - menipisCount);
+  const segments = [
+    { key: "ALL", label: L("Semua Overview", "All Overview") },
+    { key: "TREN", label: L("Tren Barang & Supplier", "Trending Items & Supply") },
+    { key: "MODUL", label: L("Segmentasi Modul", "Module Segments") },
+    { key: "STOK", label: L("Stok Kritis & Log", "Critical Stock & Logs") },
+  ];
 
-  const totalBarangMasuk = metrics.barangMasuk30d;
-  const totalBarangKeluar = metrics.barangKeluar30d;
+  const showSection = (key) =>
+    activeSegment === "ALL" || activeSegment === key;
 
   return (
     <div className="space-y-4">
+      {/* Segmentasi Tab Overview */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {segments.map((seg) => (
+            <button
+              key={seg.key}
+              type="button"
+              onClick={() => setActiveSegment(seg.key)}
+              className={`px-4 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+                activeSegment === seg.key
+                  ? "bg-[#04132B] text-white shadow-2xs"
+                  : "bg-white text-[#04132B] border border-slate-200 hover:bg-slate-50"
+              }`}
+            >
+              {seg.label}
+            </button>
+          ))}
+        </div>
+
+        <span className="text-xs text-slate-500">
+          {L(
+            "Ringkasan operasional real-time MotoStock (30 hari terakhir)",
+            "MotoStock real-time operational overview (last 30 days)",
+          )}
+        </span>
+      </div>
+
       {/* Baris 1: 4 Kartu Metrik Utama */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="bg-[#04132B] text-white rounded-2xl p-5 shadow-sm flex flex-col justify-between min-h-[124px]">
           <p className="text-xs font-medium text-slate-200">
-            {t("dashTotalParts")}
+            {L("Total Suku Cadang", "Total Spare Parts")}
           </p>
           <p className="text-3xl font-extrabold tracking-tight my-1.5">
             {totalSku} SKU
           </p>
           <p className="text-xs text-slate-300">
-            {metrics.totalUnitLayak} {t("dashReadyUnit")}
+            {totalLayakJual} {L("Unit Layak Jual", "Sellable Units")}
           </p>
         </div>
 
         <div className="bg-[#FF7A1A] text-white rounded-2xl p-5 shadow-sm flex flex-col justify-between min-h-[124px]">
           <p className="text-xs font-medium text-white/95">
-            {t("dashLowStock")}
+            {L("Stok Kritis & Menipis", "Critical & Low Stock")}
           </p>
           <p className="text-3xl font-extrabold tracking-tight my-1.5">
-            {metrics.perhatianCount} Item
+            {kritisCount + menipisCount} Item
           </p>
           <p className="text-xs text-white/90">
-            {kritisCount} {t("dashCritical")} • {menipisCount} {t("dashWarning")}
+            {kritisCount} {L("Kritis", "Critical")} • {menipisCount}{" "}
+            {L("Menipis", "Low")}
           </p>
         </div>
 
         <div className="bg-[#DCDFE4] text-[#04132B] rounded-2xl p-5 shadow-sm flex flex-col justify-between min-h-[124px]">
           <p className="text-xs font-medium text-slate-700">
-            {t("dashIn30d")}
+            {L("Barang Masuk (30 Hari)", "Inbound Stock (30 Days)")}
           </p>
           <p className="text-3xl font-extrabold tracking-tight my-1.5">
-            {totalBarangMasuk} Unit
+            {totalMasuk30d} {L("Unit", "Units")}
           </p>
           <p className="text-xs text-slate-600">
-            {t("dashDamagedStock")}: {metrics.totalUnitRusak} Unit
+            {L("Stok Rusak:", "Damaged Stock:")} {totalDamagedStock}{" "}
+            {L("Unit", "Units")}
           </p>
         </div>
 
-        <div className="bg-white text-[#04132B] rounded-2xl p-5 shadow-sm flex flex-col justify-between min-h-[124px]">
+        <div className="bg-white text-[#04132B] rounded-2xl p-5 shadow-sm border border-slate-200/70 flex flex-col justify-between min-h-[124px]">
           <p className="text-xs font-medium text-slate-700">
-            {t("dashOut30d")}
+            {L("Barang Keluar (30 Hari)", "Outbound Stock (30 Days)")}
           </p>
           <p className="text-3xl font-extrabold tracking-tight my-1.5">
-            {totalBarangKeluar} Unit
+            {totalKeluar30d} {L("Unit", "Units")}
           </p>
           <p className="text-xs text-slate-600">
-            {metrics.totalReturnUnit} Unit ({returnHistory.length} Return)
+            {totalReturnCount} {L("Return Tercatat", "Returns Recorded")}
           </p>
         </div>
       </div>
 
-      {/* Baris 2: Grafik Tren Arus Barang & Donut Status Stok */}
-      {settings.showDashboardChart && (
+      {/* Segmen 2: Diagram Tren Barang Terjual & Terbeli + Donut Status Stok */}
+      {showCharts && showSection("TREN") && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
           <div className="xl:col-span-8 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70 flex flex-col justify-between">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-              <h2 className="text-sm sm:text-base font-bold text-[#04132B]">
-                {t("dashTrendTitle")}
-              </h2>
-
-              <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
-                {trenLegends.map((item) => (
-                  <span
-                    key={item.label}
-                    className="inline-flex items-center gap-1.5"
-                  >
-                    {item.type === "bar" ? (
-                      <span
-                        className="w-2.5 h-2.5 rounded-xs shrink-0"
-                        style={{ backgroundColor: item.color }}
-                      />
-                    ) : (
-                      <span
-                        className="w-3 h-0.5 rounded-full shrink-0"
-                        style={{ backgroundColor: item.color }}
-                      />
+              <div>
+                <h2 className="text-sm sm:text-base font-bold text-[#04132B] flex items-center gap-2">
+                  <TrendingUp className="w-4 h-4 text-[#FF7A1A]" />
+                  <span>
+                    {L(
+                      "Tren Barang Terjual & Terbeli dari Supplier",
+                      "Trending Sold & Purchased Spare Parts",
                     )}
-                    <span>{item.label}</span>
                   </span>
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  {L(
+                    "Menampilkan jenis dan item suku cadang dengan pergerakan tertinggi (30 hari)",
+                    "Showing highest-moving spare part types and items (30 days)",
+                  )}
+                </p>
+              </div>
+
+              <div className="inline-flex items-center rounded-full bg-slate-100 p-0.5 self-start sm:self-auto">
+                {[
+                  { key: "type", label: L("Per Jenis", "By Type") },
+                  { key: "sold", label: L("Terlaris", "Top Sold") },
+                  { key: "purchased", label: L("Terbeli", "Top Purchased") },
+                ].map((m) => (
+                  <button
+                    key={m.key}
+                    type="button"
+                    onClick={() => setTrendMode(m.key)}
+                    className={`px-3 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer ${
+                      trendMode === m.key
+                        ? "bg-[#FF7A1A] text-white shadow-2xs"
+                        : "text-slate-600 hover:text-[#04132B]"
+                    }`}
+                  >
+                    {m.label}
+                  </button>
                 ))}
               </div>
             </div>
 
-            <div className="h-56 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart
-                  data={weeklyTrend}
-                  margin={{ top: 10, right: 12, left: -18, bottom: 0 }}
-                >
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    vertical={false}
-                    stroke="#E2E8F0"
-                  />
-                  <XAxis
-                    dataKey="minggu"
-                    tick={{ fill: "#0F172A", fontSize: 12, fontWeight: 600 }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    tick={{ fill: "#64748B", fontSize: 11 }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      borderRadius: "12px",
-                      border: "1px solid #E2E8F0",
-                      fontSize: "12px",
-                    }}
-                  />
-                  <Bar
-                    dataKey="masuk"
-                    name={isEnglish ? "Incoming" : "Barang Masuk"}
-                    fill="#FF7A1A"
-                    radius={[4, 4, 0, 0]}
-                    barSize={16}
-                  />
-                  <Bar
-                    dataKey="keluar"
-                    name={isEnglish ? "Outgoing" : "Barang Keluar"}
-                    fill="#04132B"
-                    radius={[4, 4, 0, 0]}
-                    barSize={16}
-                  />
-                  <Bar
-                    dataKey="stok"
-                    name={isEnglish ? "End Stock" : "Stok Akhir"}
-                    fill="#FACC15"
-                    radius={[4, 4, 0, 0]}
-                    barSize={16}
-                  />
-                  <Line
-                    type="linear"
-                    dataKey="forecastA"
-                    name={isEnglish ? "Forecast A" : "Prediksi A"}
-                    stroke="#0F172A"
-                    strokeWidth={2}
-                    dot={{ r: 3, fill: "#0F172A" }}
-                  />
-                  <Line
-                    type="linear"
-                    dataKey="forecastB"
-                    name={isEnglish ? "Forecast B" : "Prediksi B"}
-                    stroke="#EA580C"
-                    strokeWidth={1.75}
-                    dot={{ r: 2.5, fill: "#EA580C" }}
-                  />
-                </ComposedChart>
-              </ResponsiveContainer>
+            <div className="h-60 w-full">
+              {trendMode === "type" && trendingByType.length === 0 ? (
+                <div className="h-full flex items-center justify-center text-xs text-slate-400">
+                  {L(
+                    "Belum ada data transaksi penjualan atau pembelian dalam 30 hari terakhir.",
+                    "No sales or purchase transactions in the last 30 days.",
+                  )}
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  {trendMode === "type" ? (
+                    <BarChart
+                      data={trendingByType}
+                      margin={{ top: 10, right: 12, left: -16, bottom: 0 }}
+                      barGap={6}
+                    >
+                      <CartesianGrid
+                        strokeDasharray="3 3"
+                        vertical={false}
+                        stroke="#E2E8F0"
+                      />
+                      <XAxis
+                        dataKey="type"
+                        tick={{ fill: "#0F172A", fontSize: 12, fontWeight: 600 }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <YAxis
+                        tick={{ fill: "#64748B", fontSize: 11 }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          borderRadius: "12px",
+                          border: "1px solid #E2E8F0",
+                          fontSize: "12px",
+                        }}
+                      />
+                      <Legend wrapperStyle={{ fontSize: "12px" }} />
+                      <Bar
+                        dataKey="terbeli"
+                        name={L("Sering Terbeli (Supplier)", "Purchased (Supplier)")}
+                        fill="#FF7A1A"
+                        radius={[4, 4, 0, 0]}
+                        barSize={20}
+                      />
+                      <Bar
+                        dataKey="terjual"
+                        name={L("Sering Terjual (Keluar)", "Sold (Outbound)")}
+                        fill="#04132B"
+                        radius={[4, 4, 0, 0]}
+                        barSize={20}
+                      />
+                    </BarChart>
+                  ) : trendMode === "sold" ? (
+                    <BarChart
+                      data={topSoldProducts}
+                      margin={{ top: 10, right: 12, left: -16, bottom: 0 }}
+                    >
+                      <CartesianGrid
+                        strokeDasharray="3 3"
+                        vertical={false}
+                        stroke="#E2E8F0"
+                      />
+                      <XAxis
+                        dataKey="label"
+                        tick={{ fill: "#0F172A", fontSize: 11, fontWeight: 600 }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <YAxis
+                        tick={{ fill: "#64748B", fontSize: 11 }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <Tooltip
+                        labelFormatter={(_, payload) =>
+                          payload?.[0]?.payload?.fullName || ""
+                        }
+                        contentStyle={{
+                          borderRadius: "12px",
+                          border: "1px solid #E2E8F0",
+                          fontSize: "12px",
+                        }}
+                      />
+                      <Bar
+                        dataKey="terjual"
+                        name={L("Qty Terjual", "Qty Sold")}
+                        fill="#04132B"
+                        radius={[4, 4, 0, 0]}
+                        barSize={26}
+                      />
+                    </BarChart>
+                  ) : (
+                    <BarChart
+                      data={topPurchasedProducts}
+                      margin={{ top: 10, right: 12, left: -16, bottom: 0 }}
+                    >
+                      <CartesianGrid
+                        strokeDasharray="3 3"
+                        vertical={false}
+                        stroke="#E2E8F0"
+                      />
+                      <XAxis
+                        dataKey="label"
+                        tick={{ fill: "#0F172A", fontSize: 11, fontWeight: 600 }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <YAxis
+                        tick={{ fill: "#64748B", fontSize: 11 }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <Tooltip
+                        labelFormatter={(_, payload) =>
+                          payload?.[0]?.payload?.fullName || ""
+                        }
+                        contentStyle={{
+                          borderRadius: "12px",
+                          border: "1px solid #E2E8F0",
+                          fontSize: "12px",
+                        }}
+                      />
+                      <Bar
+                        dataKey="terbeli"
+                        name={L("Qty Terbeli dari Supplier", "Qty Purchased")}
+                        fill="#FF7A1A"
+                        radius={[4, 4, 0, 0]}
+                        barSize={26}
+                      />
+                    </BarChart>
+                  )}
+                </ResponsiveContainer>
+              )}
             </div>
           </div>
 
           <div className="xl:col-span-4 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70 flex flex-col justify-between">
             <h2 className="text-sm sm:text-base font-bold text-[#04132B]">
-              {t("dashStockStatus")}
+              {L("Status Stok", "Stock Status")}
             </h2>
 
             <div className="relative h-44 w-full flex items-center justify-center">
@@ -288,93 +465,253 @@ export default function Dashboard() {
             <div className="flex items-center justify-center gap-3 text-[11px] text-slate-600 pt-1">
               <span className="inline-flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-red-500" />
-                {t("dashCritical")} ({kritisCount})
+                {L("Kritis", "Critical")} ({kritisCount})
               </span>
               <span className="inline-flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-[#FF7A1A]" />
-                {t("dashWarning")} ({menipisCount})
+                {L("Menipis", "Low")} ({menipisCount})
               </span>
               <span className="inline-flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-[#1E293B]" />
-                {t("dashSafe")} ({amanCount})
+                {L("Aman", "Safe")} ({amanCount})
               </span>
             </div>
           </div>
         </div>
       )}
 
-      {/* Baris 3: Tabel Ringkasan Stok Kritis */}
-      <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70">
-        <div className="flex items-center justify-between gap-3 mb-3.5">
-          <h2 className="text-sm sm:text-base font-bold text-[#04132B]">
-            {t("dashCriticalTableTitle")}
-          </h2>
-
+      {/* Segmen 3: Overview Segmentasi Modul MotoStock */}
+      {showSection("MODUL") && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <Link
             to="/data-barang"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-[#FF7A1A] hover:text-[#d9620c] transition"
+            className="group bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70 hover:border-[#FF7A1A] transition flex flex-col justify-between gap-2"
           >
-            <span>{t("dashSeeAll")}</span>
-            <ArrowUpRight className="w-3.5 h-3.5" />
+            <div className="flex items-center justify-between">
+              <span className="w-8 h-8 rounded-lg bg-orange-50 text-[#FF7A1A] flex items-center justify-center">
+                <Package className="w-4 h-4" />
+              </span>
+              <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-[#FF7A1A]" />
+            </div>
+            <div>
+              <p className="text-xs font-bold text-[#04132B]">
+                {L("Inventori & Gudang", "Inventory & Warehouse")}
+              </p>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                {totalSku} SKU • {totalLayakJual} {L("unit siap jual", "sellable units")}
+              </p>
+            </div>
+          </Link>
+
+          <Link
+            to="/laporan/pembelian"
+            className="group bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70 hover:border-[#FF7A1A] transition flex flex-col justify-between gap-2"
+          >
+            <div className="flex items-center justify-between">
+              <span className="w-8 h-8 rounded-lg bg-slate-100 text-[#04132B] flex items-center justify-center">
+                <Users className="w-4 h-4" />
+              </span>
+              <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-[#FF7A1A]" />
+            </div>
+            <div>
+              <p className="text-xs font-bold text-[#04132B]">
+                {L("Supplier & Pembelian", "Suppliers & Purchasing")}
+              </p>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                {cards.total_suppliers ?? 0} Supplier •{" "}
+                {cards.total_restock_trx ?? 0} PO (
+                {formatRupiah(cards.total_purchase_cost_30d)})
+              </p>
+            </div>
+          </Link>
+
+          <Link
+            to="/laporan/penjualan"
+            className="group bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70 hover:border-[#FF7A1A] transition flex flex-col justify-between gap-2"
+          >
+            <div className="flex items-center justify-between">
+              <span className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                <ShoppingBag className="w-4 h-4" />
+              </span>
+              <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-[#FF7A1A]" />
+            </div>
+            <div>
+              <p className="text-xs font-bold text-[#04132B]">
+                {L("Penjualan & Omzet", "Sales & Revenue")}
+              </p>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                {cards.total_sales_trx ?? 0} {L("faktur", "invoices")} •{" "}
+                {formatRupiah(cards.total_sales_revenue_30d)}
+              </p>
+            </div>
+          </Link>
+
+          <Link
+            to="/return-barang"
+            className="group bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70 hover:border-[#FF7A1A] transition flex flex-col justify-between gap-2"
+          >
+            <div className="flex items-center justify-between">
+              <span className="w-8 h-8 rounded-lg bg-rose-50 text-rose-700 flex items-center justify-center">
+                <Repeat className="w-4 h-4" />
+              </span>
+              <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-[#FF7A1A]" />
+            </div>
+            <div>
+              <p className="text-xs font-bold text-[#04132B]">
+                {L("Return & Karantina", "Returns & Quarantine")}
+              </p>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                {totalReturnCount} {L("dokumen return", "return docs")} •{" "}
+                {totalDamagedStock} {L("unit rusak", "damaged units")}
+              </p>
+            </div>
           </Link>
         </div>
+      )}
 
-        <div className="overflow-x-auto rounded-xl border border-slate-200/70">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-slate-50/90 border-b border-slate-200/70 text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                <th className="py-3 px-4">{t("colSku")}</th>
-                <th className="py-3 px-4">{t("colName")}</th>
-                <th className="py-3 px-4">{t("colVehicleType")}</th>
-                <th className="py-3 px-4 text-center">{t("colReadyStock")}</th>
-                <th className="py-3 px-4 text-center">{t("colDamagedStock")}</th>
-                <th className="py-3 px-4 text-right">{t("colStatus")}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-xs sm:text-sm text-slate-700">
-              {stokKritisRows.slice(0, 5).map((row) => (
-                <tr
-                  key={row.sku}
-                  className="hover:bg-slate-50/90 transition-colors"
-                >
-                  <td className="py-3 px-4 whitespace-nowrap">
-                    <span className="inline-block px-2.5 py-0.5 rounded-md bg-slate-100 text-xs font-bold text-[#04132B]">
-                      {row.sku}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 font-semibold text-[#04132B]">
-                    {row.nama}
-                  </td>
-                  <td className="py-3 px-4 text-slate-600 whitespace-nowrap">
-                    {row.tipeMotor}
-                  </td>
-                  <td className="py-3 px-4 text-center font-bold text-[#04132B]">
-                    {row.stokLayak}
-                  </td>
-                  <td className="py-3 px-4 text-center">
-                    <span
-                      className={`font-semibold ${
-                        row.stokRusak > 0 ? "text-red-600" : "text-slate-400"
-                      }`}
+      {/* Segmen 4: Tabel Stok Kritis & Log Aktivitas Stok Terbaru */}
+      {showSection("STOK") && (
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+          <div className="xl:col-span-7 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70">
+            <div className="flex items-center justify-between gap-3 mb-3.5">
+              <h2 className="text-sm sm:text-base font-bold text-[#04132B]">
+                {L(
+                  "Ringkasan Stok Kritis & Menipis",
+                  "Critical & Low Stock Summary",
+                )}
+              </h2>
+
+              <Link
+                to="/data-barang"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#FF7A1A] hover:text-[#d9620c] transition"
+              >
+                <span>{L("Lihat Semua", "View All")}</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div className="overflow-x-auto rounded-xl border border-slate-200/70">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50/90 border-b border-slate-200/70 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                    <th className="py-3 px-4">{L("Kode SKU", "SKU Code")}</th>
+                    <th className="py-3 px-4">{L("Nama Barang", "Item Name")}</th>
+                    <th className="py-3 px-4 text-center">
+                      {L("Stok Layak", "Sellable")}
+                    </th>
+                    <th className="py-3 px-4 text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs sm:text-sm text-slate-700">
+                  {stokKritisRows.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={4}
+                        className="py-6 text-center text-xs text-slate-500"
+                      >
+                        {L(
+                          "Semua stok barang dalam kondisi aman.",
+                          "All spare part stocks are in safe condition.",
+                        )}
+                      </td>
+                    </tr>
+                  ) : (
+                    stokKritisRows.slice(0, 5).map((row) => (
+                      <tr
+                        key={row.sku}
+                        className="hover:bg-slate-50/90 transition-colors"
+                      >
+                        <td className="py-2.5 px-4 whitespace-nowrap">
+                          <span className="inline-block px-2 py-0.5 rounded-md bg-slate-100 text-xs font-bold text-[#04132B]">
+                            {row.sku}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-4 font-semibold text-[#04132B]">
+                          <div>{row.nama}</div>
+                          <div className="text-[11px] text-slate-500 font-normal">
+                            {row.tipeMotor}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-4 text-center font-bold text-[#04132B]">
+                          {row.stokLayak}
+                        </td>
+                        <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                          <span
+                            className={`inline-block px-3 py-0.5 rounded-full text-xs font-bold ${getStatusBadge(
+                              row.status,
+                            )}`}
+                          >
+                            {row.status === "Kritis"
+                              ? L("Kritis", "Critical")
+                              : row.status === "Menipis"
+                                ? L("Menipis", "Low")
+                                : L("Aman", "Safe")}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="xl:col-span-5 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70">
+            <div className="flex items-center justify-between gap-2 mb-3.5">
+              <h2 className="text-sm sm:text-base font-bold text-[#04132B] flex items-center gap-2">
+                <History className="w-4 h-4 text-[#FF7A1A]" />
+                <span>{L("Aktivitas Mutasi Stok", "Recent Stock Logs")}</span>
+              </h2>
+              <Link
+                to="/bukti-transaksi"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#FF7A1A] hover:text-[#d9620c] transition"
+              >
+                <span>{L("Bukti", "Receipts")}</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div className="space-y-2.5">
+              {recentLogs.length === 0 ? (
+                <p className="text-xs text-slate-400 py-6 text-center">
+                  {L("Belum ada mutasi stok tercatat.", "No stock logs yet.")}
+                </p>
+              ) : (
+                recentLogs.map((log) => {
+                  const isPlus = Number(log.quantity_change) > 0;
+                  return (
+                    <div
+                      key={log.stock_log_id}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 px-3.5 py-2.5"
                     >
-                      {row.stokRusak}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-right whitespace-nowrap">
-                    <span
-                      className={`inline-block px-3.5 py-1 rounded-full text-xs font-bold ${getStatusBadge(
-                        row.status,
-                      )}`}
-                    >
-                      {translateStatus(row.status)}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#04132B] truncate">
+                          {log.products?.product_name || "-"} (
+                          {log.products?.sku_code || "-"})
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          {log.reference_code} •{" "}
+                          {formatTanggalWib(log.created_at, true)}
+                        </p>
+                      </div>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-xs font-bold shrink-0 ${
+                          isPlus
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-red-50 text-red-700"
+                        }`}
+                      >
+                        {isPlus ? `+${log.quantity_change}` : log.quantity_change}{" "}
+                        {log.products?.unit || "Unit"}
+                      </span>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
