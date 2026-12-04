@@ -1,10 +1,12 @@
 const express = require('express');
 const router = express.Router();
-const purchaseController = require('../controllers/purchaseController');
 const authMiddleware = require('../middlewares/authMiddleware');
+const { getPurchases, createPurchase, payPurchaseDebt } = require('../controllers/purchaseController');
 
 router.use(authMiddleware);
-router.get('/', purchaseController.getPurchases);
-router.post('/', purchaseController.createPurchase);
+
+router.get('/', getPurchases);
+router.post('/', createPurchase);
+router.patch('/:id/pay', payPurchaseDebt);
 
 module.exports = router;

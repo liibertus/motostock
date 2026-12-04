@@ -10,6 +10,7 @@ const transactionRoutes = require('./routes/transactionRoutes');
 const returnRoutes = require('./routes/returnRoutes');
 const dashboardRoutes = require('./routes/dashboardRoutes');
 const settingsRoutes = require('./routes/settingsRoutes');
+const userRoutes = require('./routes/userRoutes');
 
 const app = express();
 
@@ -44,5 +45,6 @@ app.use('/api/transactions', transactionRoutes);
 app.use('/api/returns', returnRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/settings', settingsRoutes);
+app.use('/api/users', userRoutes);
 
 module.exports = app;

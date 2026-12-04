@@ -67,17 +67,24 @@ model purchase_details {
 }
 
 model purchases {
-  purchase_id      Int                @id @default(autoincrement())
-  po_number        String             @unique(map: "po_number") @db.VarChar(50)
-  supplier_id      Int
-  user_id          Int
-  purchase_date    DateTime           @db.DateTime(0)
-  total_cost       Decimal            @db.Decimal(12, 2)
-  status           purchases_status   @default(completed)
-  notes            String?            @db.VarChar(255)
-  purchase_details purchase_details[]
-  suppliers        suppliers          @relation(fields: [supplier_id], references: [supplier_id], map: "purchases_ibfk_1")
-  users            users              @relation(fields: [user_id], references: [user_id], map: "purchases_ibfk_2")
+  purchase_id       Int                @id @default(autoincrement())
+  po_number         String             @unique(map: "po_number") @db.VarChar(50)
+  supplier_id       Int
+  user_id           Int
+  purchase_date     DateTime           @db.DateTime(0)
+  total_cost        Decimal            @db.Decimal(12, 2)
+  status            purchases_status   @default(completed)
+  notes             String?            @db.VarChar(255)
+  payment_type      String             @default("cash") @db.VarChar(20)
+  dp_amount         Decimal            @default(0.00) @db.Decimal(12, 2)
+  paid_amount       Decimal            @default(0.00) @db.Decimal(12, 2)
+  tenor_months      Int                @default(0)
+  due_date          DateTime?          @db.DateTime(0)
+  paid_installments Int                @default(0)
+  purchase_details  purchase_details[]
+  suppliers         suppliers          @relation(fields: [supplier_id], references: [supplier_id], map: "purchases_ibfk_1")
+  users             users              @relation(fields: [user_id], references: [user_id], map: "purchases_ibfk_2")
+  returns           returns[]
 
   @@index([supplier_id], map: "supplier_id")
   @@index([user_id], map: "user_id")
@@ -98,20 +105,25 @@ model return_details {
 }
 
 model returns {
-  return_id      Int              @id @default(autoincrement())
-  return_number  String           @unique(map: "return_number") @db.VarChar(50)
-  transaction_id Int
-  user_id        Int
-  return_date    DateTime         @db.DateTime(0)
-  return_reason  String?          @db.Text
-  total_refund   Decimal          @db.Decimal(12, 2)
-  status         returns_status   @default(completed)
-  return_details return_details[]
-  transactions   transactions     @relation(fields: [transaction_id], references: [transaction_id], map: "returns_ibfk_1")
-  users          users            @relation(fields: [user_id], references: [user_id], map: "returns_ibfk_2")
+  return_id       Int              @id @default(autoincrement())
+  return_number   String           @unique(map: "return_number") @db.VarChar(50)
+  transaction_id  Int?
+  user_id         Int
+  return_date     DateTime         @db.DateTime(0)
+  return_reason   String?          @db.Text
+  total_refund    Decimal          @db.Decimal(12, 2)
+  status          returns_status   @default(completed)
+  purchase_id     Int?
+  return_source   String           @default("sale") @db.VarChar(20)
+  resolution_type String           @default("refund") @db.VarChar(20)
+  return_details  return_details[]
+  transactions    transactions?    @relation(fields: [transaction_id], references: [transaction_id], onDelete: Restrict, map: "returns_ibfk_1")
+  users           users            @relation(fields: [user_id], references: [user_id], map: "returns_ibfk_2")
+  purchases       purchases?       @relation(fields: [purchase_id], references: [purchase_id], onDelete: Restrict, onUpdate: Restrict, map: "returns_ibfk_3")
 
   @@index([transaction_id], map: "transaction_id")
   @@index([user_id], map: "user_id")
+  @@index([purchase_id], map: "returns_ibfk_3")
 }
 
 model stock_logs {
@@ -174,6 +186,11 @@ model transactions {
   payment_method      transactions_payment_method @default(cash)
   status              transactions_status         @default(completed)
   notes               String?                     @db.VarChar(255)
+  payment_type        String                      @default("cash") @db.VarChar(20)
+  dp_amount           Decimal                     @default(0.00) @db.Decimal(12, 2)
+  tenor_months        Int                         @default(0)
+  due_date            DateTime?                   @db.DateTime(0)
+  paid_installments   Int                         @default(0)
   returns             returns[]
   transaction_details transaction_details[]
   users               users                       @relation(fields: [user_id], references: [user_id], map: "transactions_ibfk_1")
@@ -226,6 +243,7 @@ model users {
   status             users_status         @default(Aktif)
   active_location    String               @default("Padang") @db.VarChar(100)
   created_at         DateTime             @default(now()) @db.Timestamp(0)
+  avatar_url         String?              @db.LongText
   purchases          purchases[]
   returns            returns[]
   stock_logs         stock_logs[]

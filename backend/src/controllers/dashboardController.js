@@ -12,23 +12,70 @@ exports.getDashboardSummary = async (req, res) => {
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
-    const [products, purchases30d, sales30d, returnsCount] = await Promise.all([
+    const [
+      products,
+      purchases30d,
+      sales30d,
+      returnsCount,
+      totalSuppliers,
+      recentLogs,
+    ] = await Promise.all([
       prisma.products.findMany({
         include: { categories: { select: { category_name: true } } },
         orderBy: { current_stock: 'asc' },
       }),
       prisma.purchases.findMany({
         where: { purchase_date: { gte: thirtyDaysAgo } },
-        include: { purchase_details: { select: { quantity_in: true } } },
+        include: {
+          purchase_details: {
+            include: {
+              products: {
+                select: {
+                  product_id: true,
+                  sku_code: true,
+                  product_name: true,
+                  vehicle_type: true,
+                  unit: true,
+                  categories: { select: { category_name: true } },
+                },
+              },
+            },
+          },
+        },
       }),
       prisma.transactions.findMany({
         where: { transaction_date: { gte: thirtyDaysAgo } },
-        include: { transaction_details: { select: { quantity: true } } },
+        include: {
+          transaction_details: {
+            include: {
+              products: {
+                select: {
+                  product_id: true,
+                  sku_code: true,
+                  product_name: true,
+                  vehicle_type: true,
+                  unit: true,
+                  categories: { select: { category_name: true } },
+                },
+              },
+            },
+          },
+        },
       }),
       prisma.returns.count({ where: { return_date: { gte: thirtyDaysAgo } } }),
+      prisma.suppliers.count(),
+      prisma.stock_logs.findMany({
+        include: {
+          products: { select: { sku_code: true, product_name: true, unit: true } },
+          users: { select: { full_name: true, username: true } },
+        },
+        orderBy: { stock_log_id: 'desc' },
+        take: 6,
+      }),
     ]);
 
     let totalLayakJual = 0;
+    let totalDamagedStock = 0;
     let kritisCount = 0;
     let menipisCount = 0;
     let amanCount = 0;
@@ -36,6 +83,7 @@ exports.getDashboardSummary = async (req, res) => {
 
     for (const p of products) {
       totalLayakJual += p.current_stock;
+      totalDamagedStock += p.damaged_stock;
       const status = getStockStatus(p.current_stock, p.minimum_stock);
       if (status === 'Kritis') kritisCount++;
       else if (status === 'Menipis') menipisCount++;
@@ -55,62 +103,88 @@ exports.getDashboardSummary = async (req, res) => {
       }
     }
 
-    const barangMasuk30d = purchases30d.reduce(
-      (sum, trx) => sum + trx.purchase_details.reduce((s, d) => s + d.quantity_in, 0),
-      0
+    // Hitung barang & jenis barang paling sering terbeli dari supplier (30 hari)
+    const purchasedProductMap = {};
+    const typeTrendMap = {};
+    let totalPurchaseCost30d = 0;
+
+    const barangMasuk30d = purchases30d.reduce((sum, trx) => {
+      totalPurchaseCost30d += Number(trx.total_cost || 0);
+      return (
+        sum +
+        trx.purchase_details.reduce((s, d) => {
+          const qty = Number(d.quantity_in || 0);
+          const prod = d.products;
+          if (prod) {
+            const key = prod.sku_code;
+            if (!purchasedProductMap[key]) {
+              purchasedProductMap[key] = {
+                sku_code: prod.sku_code,
+                product_name: prod.product_name,
+                vehicle_type: prod.vehicle_type || 'Universal',
+                category_name: prod.categories?.category_name || '-',
+                qty_purchased: 0,
+              };
+            }
+            purchasedProductMap[key].qty_purchased += qty;
+
+            const tipe = prod.vehicle_type || 'Universal';
+            if (!typeTrendMap[tipe]) {
+              typeTrendMap[tipe] = { type: tipe, terjual: 0, terbeli: 0 };
+            }
+            typeTrendMap[tipe].terbeli += qty;
+          }
+          return s + qty;
+        }, 0)
+      );
+    }, 0);
+
+    // Hitung barang & jenis barang paling sering terjual (30 hari)
+    const soldProductMap = {};
+    let totalSalesRevenue30d = 0;
+
+    const barangKeluar30d = sales30d.reduce((sum, trx) => {
+      totalSalesRevenue30d += Number(trx.total_amount || 0);
+      return (
+        sum +
+        trx.transaction_details.reduce((s, d) => {
+          const qty = Number(d.quantity || 0);
+          const prod = d.products;
+          if (prod) {
+            const key = prod.sku_code;
+            if (!soldProductMap[key]) {
+              soldProductMap[key] = {
+                sku_code: prod.sku_code,
+                product_name: prod.product_name,
+                vehicle_type: prod.vehicle_type || 'Universal',
+                category_name: prod.categories?.category_name || '-',
+                qty_sold: 0,
+              };
+            }
+            soldProductMap[key].qty_sold += qty;
+
+            const tipe = prod.vehicle_type || 'Universal';
+            if (!typeTrendMap[tipe]) {
+              typeTrendMap[tipe] = { type: tipe, terjual: 0, terbeli: 0 };
+            }
+            typeTrendMap[tipe].terjual += qty;
+          }
+          return s + qty;
+        }, 0)
+      );
+    }, 0);
+
+    const topSoldProducts = Object.values(soldProductMap)
+      .sort((a, b) => b.qty_sold - a.qty_sold)
+      .slice(0, 6);
+
+    const topPurchasedProducts = Object.values(purchasedProductMap)
+      .sort((a, b) => b.qty_purchased - a.qty_purchased)
+      .slice(0, 6);
+
+    const trendingByType = Object.values(typeTrendMap).sort(
+      (a, b) => b.terjual + b.terbeli - (a.terjual + a.terbeli)
     );
-
-    const barangKeluar30d = sales30d.reduce(
-      (sum, trx) => sum + trx.transaction_details.reduce((s, d) => s + d.quantity, 0),
-      0
-    );
-
-    const now = new Date();
-    const weeklyTrend = [0, 1, 2, 3].map((idx) => {
-      const end = new Date(now);
-      end.setDate(now.getDate() - (3 - idx) * 7);
-      const start = new Date(now);
-      start.setDate(now.getDate() - (4 - idx) * 7);
-
-      const masuk = purchases30d
-        .filter((trx) => {
-          const d = new Date(trx.purchase_date);
-          return d >= start && d <= end;
-        })
-        .reduce(
-          (sum, trx) => sum + trx.purchase_details.reduce((s, d) => s + d.quantity_in, 0),
-          0
-        );
-
-      const keluar = sales30d
-        .filter((trx) => {
-          const d = new Date(trx.transaction_date);
-          return d >= start && d <= end;
-        })
-        .reduce(
-          (sum, trx) => sum + trx.transaction_details.reduce((s, d) => s + d.quantity, 0),
-          0
-        );
-
-      return {
-        minggu: `Minggu ${idx + 1}`,
-        masuk,
-        keluar,
-      };
-    });
-
-    let runningStock = totalLayakJual;
-    for (let i = weeklyTrend.length - 1; i >= 0; i--) {
-      weeklyTrend[i].stok = Math.max(0, runningStock);
-      runningStock = runningStock - weeklyTrend[i].masuk + weeklyTrend[i].keluar;
-    }
-
-    for (let i = 0; i < weeklyTrend.length; i++) {
-      const prev1 = weeklyTrend[i].keluar;
-      const prev2 = i > 0 ? weeklyTrend[i - 1].keluar : prev1;
-      weeklyTrend[i].forecastA = Math.round((prev1 + prev2) / 2);
-      weeklyTrend[i].forecastB = Math.round(weeklyTrend[i].forecastA * 1.15);
-    }
 
     return res.json({
       success: true,
@@ -119,21 +193,29 @@ exports.getDashboardSummary = async (req, res) => {
         cards: {
           total_sku: products.length,
           total_layak_jual: totalLayakJual,
+          total_damaged_stock: totalDamagedStock,
           kritis_count: kritisCount,
           menipis_count: menipisCount,
           aman_count: amanCount,
           barang_masuk_30d: barangMasuk30d,
           total_restock_trx: purchases30d.length,
+          total_purchase_cost_30d: totalPurchaseCost30d,
           barang_keluar_30d: barangKeluar30d,
+          total_sales_trx: sales30d.length,
+          total_sales_revenue_30d: totalSalesRevenue30d,
           total_return_count: returnsCount,
+          total_suppliers: totalSuppliers,
         },
         stock_status_chart: [
           { name: 'Kritis', value: kritisCount },
           { name: 'Menipis', value: menipisCount },
           { name: 'Aman', value: amanCount },
         ],
-        weekly_trend: weeklyTrend,
+        trending_by_type: trendingByType,
+        top_sold_products: topSoldProducts,
+        top_purchased_products: topPurchasedProducts,
         low_stock_alerts: lowStockAlerts,
+        recent_stock_logs: recentLogs,
       },
     });
   } catch (error) {
@@ -230,6 +312,23 @@ exports.getStockLogs = async (req, res) => {
       message: 'Log mutasi stok berhasil diambil.',
       data: logs,
     });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+// GET /api/dashboard/activity-logs
+exports.getActivityLogs = async (req, res) => {
+  try {
+    const isAdmin = req.user?.role === "admin";
+    const logs = await prisma.user_activity_logs.findMany({
+      where: isAdmin ? undefined : { user_id: Number(req.user?.user_id || req.user?.id) },
+      include: {
+        users: { select: { full_name: true, username: true, role_label: true } },
+      },
+      orderBy: { activity_id: "desc" },
+      take: 100,
+    });
+    return res.json({ success: true, message: "Log aktivitas berhasil diambil.", data: logs });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }

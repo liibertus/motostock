@@ -27,7 +27,8 @@ const updateProfileSchema = z.object({
   email: z.string().email('Format email tidak valid').optional().or(z.literal('')),
   phone_number: z.string().optional().nullable(),
   branch_name: z.string().min(2, 'Nama cabang/gudang wajib diisi'),
-  role: z.enum(['admin', 'warehouse', 'cashier']),
+  role: z.enum(['admin', 'warehouse', 'cashier']).optional(),
+  avatar_url: z.string().optional().nullable(),
 });
 
 const changePasswordSchema = z.object({
@@ -91,6 +92,7 @@ exports.login = async (req, res) => {
           branch_name: user.branch_name,
           active_location: user.active_location,
           status: user.status,
+          avatar_url: user.avatar_url || null,
         },
       },
     });
@@ -165,6 +167,7 @@ exports.getMe = async (req, res) => {
           branch_name: true,
           active_location: true,
           status: true,
+          avatar_url: true,
         },
       }),
       prisma.transactions.count({ where: { user_id: userId } }),
@@ -203,7 +206,16 @@ exports.updateProfile = async (req, res) => {
     }
 
     const userId = req.user.id;
-    const { full_name, username, email, phone_number, branch_name, role } = parsed.data;
+    const { full_name, username, email, phone_number, branch_name, role, avatar_url } = parsed.data;
+
+    const currentUser = await prisma.users.findUnique({
+      where: { user_id: userId },
+      select: { role: true },
+    });
+
+    if (!currentUser) {
+      return res.status(404).json({ success: false, message: 'Pengguna tidak ditemukan.' });
+    }
 
     const duplicate = await prisma.users.findFirst({
       where: {
@@ -221,17 +233,27 @@ exports.updateProfile = async (req, res) => {
       });
     }
 
+    // Hanya admin yang boleh mengubah role; non-admin tetap memakai role aslinya
+    const effectiveRole =
+      req.user.role === 'admin' && role ? role : currentUser.role;
+
+    const updateData = {
+      full_name,
+      username,
+      email: email || null,
+      phone_number: phone_number || null,
+      branch_name,
+      role: effectiveRole,
+      role_label: ROLE_LABELS[effectiveRole],
+    };
+
+    if (avatar_url !== undefined) {
+      updateData.avatar_url = avatar_url || null;
+    }
+
     const updated = await prisma.users.update({
       where: { user_id: userId },
-      data: {
-        full_name,
-        username,
-        email: email || null,
-        phone_number: phone_number || null,
-        branch_name,
-        role,
-        role_label: ROLE_LABELS[role],
-      },
+      data: updateData,
       select: {
         user_id: true,
         full_name: true,
@@ -243,14 +265,15 @@ exports.updateProfile = async (req, res) => {
         branch_name: true,
         active_location: true,
         status: true,
+        avatar_url: true,
       },
     });
 
     await prisma.user_activity_logs.create({
       data: {
         user_id: userId,
-        activity_type: 'login',
-        description: `Memperbarui profil & hak akses (${ROLE_LABELS[role]})`,
+        activity_type: 'profile',
+        description: `Memperbarui profil & foto akun (${ROLE_LABELS[effectiveRole]})`,
         location: `${updated.active_location || 'Padang'} (WIB)`,
         created_at: new Date(),
       },
@@ -296,7 +319,7 @@ exports.changePassword = async (req, res) => {
     await prisma.user_activity_logs.create({
       data: {
         user_id: userId,
-        activity_type: 'login',
+        activity_type: 'profile',
         description: 'Memperbarui kata sandi akun',
         location: `${user.active_location || 'Padang'} (WIB)`,
         created_at: new Date(),
