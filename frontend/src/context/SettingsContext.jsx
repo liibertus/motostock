@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import api from "../api/axios";
+import { TRANSLATIONS } from "../utils/i18n";
 import { useAuth } from "./AuthContext";
 import {
   ACCENT_COLOR_MAP,
@@ -34,6 +35,7 @@ export function SettingsProvider({ children }) {
 
     root.classList.toggle("dark", isDark);
     root.dataset.theme = settings.themeMode;
+    root.lang = settings.language === "English" ? "en" : "id";
     root.style.colorScheme = isDark ? "dark" : "light";
     root.style.setProperty("--accent-primary", accent.primary);
     root.style.setProperty("--accent-hover", accent.hover);
@@ -48,7 +50,6 @@ export function SettingsProvider({ children }) {
     }
   }, [settings]);
 
-  // Sinkronkan pengaturan & logo dari backend
   useEffect(() => {
     const loadFromServer = async () => {
       try {
@@ -139,12 +140,22 @@ export function SettingsProvider({ children }) {
     [settings.accentColor],
   );
 
+  const t = useCallback(
+    (key) => {
+      const lang = settings.language === "English" ? "English" : "Indonesia";
+      return TRANSLATIONS[lang]?.[key] || TRANSLATIONS.Indonesia[key] || key;
+    },
+    [settings.language],
+  );
+
   const value = useMemo(
     () => ({
       settings,
       isDark: settings.themeMode === "gelap",
+      isEnglish: settings.language === "English",
       activeAccent,
       hasUnsavedChanges,
+      t,
       updateSetting,
       saveSettings,
       resetSettings,
@@ -153,6 +164,7 @@ export function SettingsProvider({ children }) {
       settings,
       activeAccent,
       hasUnsavedChanges,
+      t,
       updateSetting,
       saveSettings,
       resetSettings,

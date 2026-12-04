@@ -21,6 +21,7 @@ import {
 import { toast } from "sonner";
 import api from "../api/axios";
 import { useInventory } from "../context/useInventory";
+import { useSettings } from "../context/useSettings";
 import { formatTanggalWib } from "../utils/dateWib";
 
 const ITEMS_PER_PAGE = 10;
@@ -36,6 +37,11 @@ const getStatusBadgeStyle = (status) => {
 
 export default function LaporanPembelian() {
   const { barangList } = useInventory();
+  const { settings } = useSettings();
+
+  const isEnglish = settings?.system_language?.startsWith("English");
+  const L = (id, en) => (isEnglish ? en : id);
+
   const [purchases, setPurchases] = useState([]);
   const [selectedSupplier, setSelectedSupplier] = useState("Semua Supplier");
   const [searchQuery, setSearchQuery] = useState("");
@@ -49,12 +55,15 @@ export default function LaporanPembelian() {
         setPurchases(res.data?.data || []);
       } catch (error) {
         toast.error(
-          error.response?.data?.message || "Gagal memuat laporan pembelian.",
+          error.response?.data?.message ||
+            (settings?.system_language?.startsWith("English")
+              ? "Failed to load purchase report."
+              : "Gagal memuat laporan pembelian."),
         );
       }
     };
     loadPurchases();
-  }, []);
+  }, [settings?.system_language]);
 
   useEffect(() => {
     if (!detailInvoice) return;
@@ -176,12 +185,12 @@ export default function LaporanPembelian() {
         .reduce((s, r) => s + r.nominalAngka, 0);
 
       return {
-        periode: `Minggu ${idx + 1}`,
+        periode: `${isEnglish ? "Week" : "Minggu"} ${idx + 1}`,
         utama,
         tambahan,
       };
     });
-  }, [filteredRows]);
+  }, [filteredRows, isEnglish]);
 
   const kategoriTerlaris = useMemo(() => {
     const counts = {};
@@ -198,18 +207,18 @@ export default function LaporanPembelian() {
       .map(([nama, total], idx) => ({
         id: nama,
         nama,
-        ringkasan: `Total ${total} Unit`,
+        ringkasan: `Total ${total} ${isEnglish ? "Units" : "Unit"}`,
         icon: icons[idx % icons.length],
       }));
-  }, [filteredRows, tipeBySku]);
+  }, [filteredRows, tipeBySku, isEnglish]);
 
   const handleEksporLaporan = () => {
     const headers = [
-      "No. Invoice",
-      "Tanggal (WIB)",
+      L("No. Invoice", "Invoice No."),
+      L("Tanggal (WIB)", "Date (WIB)"),
       "Supplier",
-      "Total Item",
-      "Total Nominal",
+      L("Total Item", "Total Items"),
+      L("Total Nominal", "Total Amount"),
       "Status",
     ];
     const lines = [
@@ -221,7 +230,7 @@ export default function LaporanPembelian() {
           `"${row.supplier}"`,
           row.totalItem,
           `"${row.totalNominal}"`,
-          `"${row.status}"`,
+          `"${row.status === "Lunas" ? L("Lunas", "Paid") : L("Tempo", "Credit / Due")}"`,
         ].join(","),
       ),
     ];
@@ -235,7 +244,12 @@ export default function LaporanPembelian() {
     link.download = "laporan-pembelian-motostock.csv";
     link.click();
     URL.revokeObjectURL(url);
-    toast.success("Laporan pembelian berhasil diekspor ke CSV.");
+    toast.success(
+      L(
+        "Laporan pembelian berhasil diekspor ke CSV.",
+        "Purchase report successfully exported to CSV.",
+      ),
+    );
   };
 
   return (
@@ -251,12 +265,14 @@ export default function LaporanPembelian() {
                 setSelectedSupplier(e.target.value);
                 setCurrentPage(1);
               }}
-              aria-label="Filter Supplier"
+              aria-label={L("Filter Supplier", "Supplier Filter")}
               className="px-3.5 py-1.5 rounded-full bg-white border border-slate-300 text-xs font-semibold text-[#04132B] shadow-2xs focus:outline-none focus:border-[#FF7A1A] cursor-pointer"
             >
               {supplierOptions.map((sup) => (
                 <option key={sup} value={sup}>
-                  {sup}
+                  {sup === "Semua Supplier"
+                    ? L("Semua Supplier", "All Suppliers")
+                    : sup}
                 </option>
               ))}
             </select>
@@ -271,8 +287,11 @@ export default function LaporanPembelian() {
                 setSearchQuery(e.target.value);
                 setCurrentPage(1);
               }}
-              placeholder="Cari PO / supplier..."
-              aria-label="Cari invoice atau supplier"
+              placeholder={L("Cari PO / supplier...", "Search PO / supplier...")}
+              aria-label={L(
+                "Cari invoice atau supplier",
+                "Search invoice or supplier",
+              )}
               className="w-full pl-9 pr-4 py-1.5 rounded-full bg-white border border-slate-300 text-xs text-slate-700 placeholder-slate-400 shadow-2xs focus:outline-none focus:border-[#FF7A1A]"
             />
           </div>
@@ -283,7 +302,7 @@ export default function LaporanPembelian() {
           onClick={handleEksporLaporan}
           className="inline-flex items-center justify-center bg-[#FF7A1A] hover:bg-[#e5680e] active:scale-[0.99] text-white font-semibold text-xs sm:text-sm px-6 py-2 rounded-xl shadow-xs transition cursor-pointer self-start lg:self-auto"
         >
-          Ekspor Laporan
+          {L("Ekspor Laporan", "Export Report")}
         </button>
       </div>
 
@@ -291,43 +310,49 @@ export default function LaporanPembelian() {
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="bg-[#04132B] text-white rounded-2xl p-5 shadow-sm flex flex-col justify-between min-h-[124px]">
           <p className="text-xs font-semibold text-slate-200">
-            Total Pembelian
+            {L("Total Pembelian", "Total Purchases")}
           </p>
           <p className="text-2xl sm:text-3xl font-extrabold tracking-tight my-1.5">
             {formatRupiah(summary.totalNominal)}
           </p>
           <p className="text-xs text-slate-300">
-            {filteredRows.length} transaksi
+            {filteredRows.length} {L("transaksi", "transactions")}
           </p>
         </div>
 
         <div className="bg-[#FF7A1A] text-white rounded-2xl p-5 shadow-sm flex flex-col justify-between min-h-[124px]">
-          <p className="text-xs font-semibold text-white/95">Total Kuantitas</p>
-          <p className="text-2xl sm:text-3xl font-extrabold tracking-tight my-1.5">
-            {summary.totalQty.toLocaleString("id-ID")} Unit
+          <p className="text-xs font-semibold text-white/95">
+            {L("Total Kuantitas", "Total Quantity")}
           </p>
-          <p className="text-xs text-white/90">Suku cadang masuk</p>
+          <p className="text-2xl sm:text-3xl font-extrabold tracking-tight my-1.5">
+            {summary.totalQty.toLocaleString("id-ID")} {L("Unit", "Units")}
+          </p>
+          <p className="text-xs text-white/90">
+            {L("Suku cadang masuk", "Inbound spare parts")}
+          </p>
         </div>
 
         <div className="bg-[#DCDFE4] text-[#04132B] rounded-2xl p-5 shadow-sm flex flex-col justify-between min-h-[124px]">
           <p className="text-xs font-semibold text-slate-800">
-            Rata-rata Order
+            {L("Rata-rata Order", "Average Order")}
           </p>
           <p className="text-2xl sm:text-3xl font-extrabold tracking-tight my-1.5">
             {formatRupiah(summary.avgOrder)}
           </p>
-          <p className="text-xs text-slate-700">per transaksi</p>
+          <p className="text-xs text-slate-700">
+            {L("per transaksi", "per transaction")}
+          </p>
         </div>
 
         <div className="bg-white text-[#04132B] rounded-2xl p-5 shadow-sm border border-slate-200/70 flex flex-col justify-between min-h-[124px]">
           <p className="text-xs font-semibold text-slate-800">
-            Utang Dagang Aktif
+            {L("Utang Dagang Aktif", "Active Accounts Payable")}
           </p>
           <p className="text-2xl sm:text-3xl font-extrabold tracking-tight my-1.5">
             {formatRupiah(summary.totalUtang)}
           </p>
           <p className="text-xs text-slate-600">
-            {summary.uniqueSuppliers} supplier tempo
+            {summary.uniqueSuppliers} {L("supplier tempo", "credit suppliers")}
           </p>
         </div>
       </div>
@@ -336,7 +361,10 @@ export default function LaporanPembelian() {
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         <div className="xl:col-span-8 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70">
           <h2 className="text-sm sm:text-base font-bold text-[#04132B] mb-3">
-            Tren Pengeluaran Pembelian (30 Hari Terakhir)
+            {L(
+              "Tren Pengeluaran Pembelian (30 Hari Terakhir)",
+              "Purchase Spending Trend (Last 30 Days)",
+            )}
           </h2>
 
           <div className="h-56 w-full">
@@ -375,14 +403,14 @@ export default function LaporanPembelian() {
                 />
                 <Bar
                   dataKey="utama"
-                  name="Pembelian Lunas"
+                  name={L("Pembelian Lunas", "Paid Purchases")}
                   fill="#04132B"
                   barSize={18}
                   radius={[4, 4, 0, 0]}
                 />
                 <Bar
                   dataKey="tambahan"
-                  name="Pembelian Tempo"
+                  name={L("Pembelian Tempo", "Credit Purchases")}
                   fill="#FF7A1A"
                   barSize={18}
                   radius={[4, 4, 0, 0]}
@@ -394,12 +422,14 @@ export default function LaporanPembelian() {
 
         <div className="xl:col-span-4 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70 flex flex-col justify-between">
           <h2 className="text-sm sm:text-base font-bold text-[#04132B] mb-2">
-            Kategori Suku Cadang Terbanyak
+            {L("Kategori Suku Cadang Terbanyak", "Top Spare Part Categories")}
           </h2>
 
           <div className="space-y-3.5 my-auto">
             {kategoriTerlaris.length === 0 ? (
-              <p className="text-xs text-slate-400">Belum ada data pembelian.</p>
+              <p className="text-xs text-slate-400">
+                {L("Belum ada data pembelian.", "No purchase data yet.")}
+              </p>
             ) : (
               kategoriTerlaris.map((kat) => {
                 const IconComponent = kat.icon;
@@ -428,10 +458,14 @@ export default function LaporanPembelian() {
       <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70">
         <div className="flex items-center justify-between gap-3 mb-3.5">
           <h2 className="text-sm sm:text-base font-bold text-[#04132B]">
-            Tabel Riwayat Pembelian Suku Cadang
+            {L(
+              "Tabel Riwayat Pembelian Suku Cadang",
+              "Spare Part Purchase History Table",
+            )}
           </h2>
           <span className="text-xs text-slate-500">
-            Menampilkan {paginatedRows.length} dari {filteredRows.length} PO
+            {L("Menampilkan", "Showing")} {paginatedRows.length}{" "}
+            {L("dari", "of")} {filteredRows.length} PO
           </span>
         </div>
 
@@ -439,13 +473,21 @@ export default function LaporanPembelian() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50/90 border-b border-slate-200/70 text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                <th className="py-3 px-4">No. PO</th>
-                <th className="py-3 px-4 text-center">Tanggal (WIB)</th>
+                <th className="py-3 px-4">{L("No. PO", "PO No.")}</th>
+                <th className="py-3 px-4 text-center">
+                  {L("Tanggal (WIB)", "Date (WIB)")}
+                </th>
                 <th className="py-3 px-4">Supplier</th>
-                <th className="py-3 px-4 text-center">Total Item</th>
-                <th className="py-3 px-4 text-right">Total Nominal</th>
+                <th className="py-3 px-4 text-center">
+                  {L("Total Item", "Total Items")}
+                </th>
+                <th className="py-3 px-4 text-right">
+                  {L("Total Nominal", "Total Amount")}
+                </th>
                 <th className="py-3 px-4 text-center">Status</th>
-                <th className="py-3 px-4 text-center">Aksi</th>
+                <th className="py-3 px-4 text-center">
+                  {L("Aksi", "Action")}
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs sm:text-sm text-slate-700">
@@ -455,7 +497,10 @@ export default function LaporanPembelian() {
                     colSpan={7}
                     className="py-8 text-center text-xs sm:text-sm text-slate-500"
                   >
-                    Tidak ada riwayat pembelian yang sesuai dengan filter.
+                    {L(
+                      "Tidak ada riwayat pembelian yang sesuai dengan filter.",
+                      "No purchase history matches the filter.",
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -476,7 +521,7 @@ export default function LaporanPembelian() {
                       {row.supplier}
                     </td>
                     <td className="py-3 px-4 text-center font-bold text-[#04132B] whitespace-nowrap">
-                      {row.totalItem} Unit
+                      {row.totalItem} {L("Unit", "Units")}
                     </td>
                     <td className="py-3 px-4 text-right font-bold text-[#04132B] whitespace-nowrap">
                       {row.totalNominal}
@@ -487,7 +532,9 @@ export default function LaporanPembelian() {
                           row.status,
                         )}`}
                       >
-                        {row.status}
+                        {row.status === "Lunas"
+                          ? L("Lunas", "Paid")
+                          : L("Tempo", "Credit / Due")}
                       </span>
                     </td>
                     <td className="py-3 px-4 text-center whitespace-nowrap">
@@ -497,7 +544,7 @@ export default function LaporanPembelian() {
                         className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-orange-50 hover:bg-[#FF7A1A] text-[#d9620c] hover:text-white font-semibold text-xs transition cursor-pointer"
                       >
                         <Eye className="w-3.5 h-3.5" />
-                        <span>Detail</span>
+                        <span>{L("Detail", "Details")}</span>
                       </button>
                     </td>
                   </tr>
@@ -510,8 +557,10 @@ export default function LaporanPembelian() {
         {totalPages > 1 && (
           <div className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600">
             <span>
-              Halaman <strong className="text-[#04132B]">{safePage}</strong>{" "}
-              dari <strong className="text-[#04132B]">{totalPages}</strong>
+              {L("Halaman", "Page")}{" "}
+              <strong className="text-[#04132B]">{safePage}</strong>{" "}
+              {L("dari", "of")}{" "}
+              <strong className="text-[#04132B]">{totalPages}</strong>
             </span>
             <div className="flex items-center gap-1.5">
               <button
@@ -521,7 +570,7 @@ export default function LaporanPembelian() {
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer font-semibold"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
-                <span>Sebelumnya</span>
+                <span>{L("Sebelumnya", "Previous")}</span>
               </button>
               <button
                 type="button"
@@ -531,7 +580,7 @@ export default function LaporanPembelian() {
                 }
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer font-semibold"
               >
-                <span>Berikutnya</span>
+                <span>{L("Berikutnya", "Next")}</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -552,18 +601,18 @@ export default function LaporanPembelian() {
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
                 <h3 className="text-base font-bold text-[#04132B]">
-                  Detail PO {detailInvoice.noInvoice}
+                  {L("Detail PO", "PO Details")} {detailInvoice.noInvoice}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  {detailInvoice.supplier} • {detailInvoice.tanggal} • Petugas:{" "}
-                  {detailInvoice.petugas}
+                  {detailInvoice.supplier} • {detailInvoice.tanggal} •{" "}
+                  {L("Petugas:", "Staff:")} {detailInvoice.petugas}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setDetailInvoice(null)}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-                aria-label="Tutup Detail"
+                aria-label={L("Tutup Detail", "Close Details")}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -588,7 +637,7 @@ export default function LaporanPembelian() {
               ))}
 
               <div className="pt-2 border-t border-slate-200 flex items-center justify-between font-bold text-[#04132B]">
-                <span>Total Nominal</span>
+                <span>{L("Total Nominal", "Total Amount")}</span>
                 <span>{detailInvoice.totalNominal}</span>
               </div>
             </div>
@@ -599,7 +648,7 @@ export default function LaporanPembelian() {
                 onClick={() => setDetailInvoice(null)}
                 className="px-4 py-2 rounded-xl bg-[#FF7A1A] hover:bg-[#e5680e] text-white font-semibold text-xs cursor-pointer"
               >
-                Tutup
+                {L("Tutup", "Close")}
               </button>
             </div>
           </div>

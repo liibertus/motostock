@@ -83,6 +83,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { logout } = useAuth() || {};
+  const { t } = useSettings();
 
   const isTransaksiRoute = location.pathname.startsWith("/transaksi");
   const isLaporanRoute = location.pathname.startsWith("/laporan");
@@ -102,7 +103,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
     if (onCloseMobileMenu) {
       onCloseMobileMenu();
     }
-    toast.success("Berhasil logout dari MotoStock.");
+    toast.success(t("logoutSuccess"));
     navigate("/login", { replace: true });
   };
 
@@ -131,7 +132,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
           <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
             <LayoutGrid className="w-4 h-4" />
           </span>
-          <span>Dashboard</span>
+          <span>{t("navDashboard")}</span>
         </NavLink>
 
         <NavLink
@@ -142,7 +143,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
           <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
             <TrendingUp className="w-4 h-4" />
           </span>
-          <span>Forecasting</span>
+          <span>{t("navForecasting")}</span>
         </NavLink>
 
         <NavLink
@@ -153,7 +154,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
           <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
             <Package className="w-4 h-4" />
           </span>
-          <span>Data Barang</span>
+          <span>{t("navDataBarang")}</span>
         </NavLink>
 
         <NavLink
@@ -164,7 +165,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
           <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
             <Users className="w-4 h-4" />
           </span>
-          <span>Data Supplier</span>
+          <span>{t("navDataSupplier")}</span>
         </NavLink>
 
         {/* Dropdown Transaksi */}
@@ -183,7 +184,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
               <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
                 <ShoppingBag className="w-4 h-4" />
               </span>
-              <span>Transaksi</span>
+              <span>{t("navTransaksi")}</span>
             </span>
             <ChevronDown
               className={`w-4 h-4 text-slate-300 transition-transform duration-300 ${
@@ -204,8 +205,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
                     <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
                       <ArrowDownToLine className="w-3.5 h-3.5" />
                     </span>
-                    {/* coba buat text wrap */}
-                    <span className="whitespace-wrap">Transaksi Pembelian</span>
+                    <span>{t("navTransaksiPembelian")}</span>
                   </span>
                   {isActive && (
                     <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
@@ -225,7 +225,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
                     <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
                       <ArrowUpFromLine className="w-3.5 h-3.5" />
                     </span>
-                    <span className="whitespace-wrap">Transaksi Penjualan</span>
+                    <span>{t("navTransaksiPenjualan")}</span>
                   </span>
                   {isActive && (
                     <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
@@ -244,7 +244,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
           <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
             <Repeat className="w-4 h-4" />
           </span>
-          <span>Return Barang</span>
+          <span>{t("navReturnBarang")}</span>
         </NavLink>
 
         {/* Dropdown Laporan */}
@@ -263,7 +263,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
               <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
                 <FileText className="w-4 h-4" />
               </span>
-              <span>Laporan</span>
+              <span>{t("navLaporan")}</span>
             </span>
             <ChevronDown
               className={`w-4 h-4 text-slate-300 transition-transform duration-300 ${
@@ -284,7 +284,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
                     <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
                       <FileText className="w-3.5 h-3.5" />
                     </span>
-                    <span>Laporan Pembelian</span>
+                    <span>{t("navLaporanPembelian")}</span>
                   </span>
                   {isActive && (
                     <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
@@ -304,7 +304,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
                     <span className="w-6 h-6 rounded-md bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
                       <FileText className="w-3.5 h-3.5" />
                     </span>
-                    <span>Laporan Penjualan</span>
+                    <span>{t("navLaporanPenjualan")}</span>
                   </span>
                   {isActive && (
                     <span className="w-1.5 h-1.5 rounded-full bg-[#FF7A1A]" />
@@ -323,7 +323,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
           <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
             <Receipt className="w-4 h-4" />
           </span>
-          <span>Bukti Transaksi</span>
+          <span>{t("navBuktiTransaksi")}</span>
         </NavLink>
 
         <NavLink
@@ -334,7 +334,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
           <span className="w-7 h-7 rounded-lg bg-[#FF7A1A] flex items-center justify-center text-white shrink-0">
             <Settings className="w-4 h-4" />
           </span>
-          <span>Pengaturan</span>
+          <span>{t("navPengaturan")}</span>
         </NavLink>
       </nav>
     );
@@ -362,7 +362,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
             className="w-full flex items-center justify-center gap-2.5 bg-[#FF7A1A] hover:bg-[#e5680e] text-white font-semibold text-sm py-2.5 px-4 rounded-xl shadow transition cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
-            <span>Logout</span>
+            <span>{t("logout")}</span>
           </button>
         </div>
       </aside>
@@ -403,7 +403,7 @@ export default function Sidebar({ mobileMenuOpen, onCloseMobileMenu }) {
                 className="w-full flex items-center justify-center gap-2 bg-[#FF7A1A] hover:bg-[#e5680e] text-white font-semibold text-sm py-2.5 px-4 rounded-xl shadow transition cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
-                <span>Logout</span>
+                <span>{t("logout")}</span>
               </button>
             </div>
           </aside>

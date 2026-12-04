@@ -9,6 +9,7 @@ import {
 import { toast } from "sonner";
 import api from "../api/axios";
 import { useInventory } from "../context/useInventory";
+import { useSettings } from "../context/useSettings";
 import { formatTanggalWib, getTodayWib } from "../utils/dateWib";
 
 const ITEMS_PER_PAGE = 10;
@@ -29,6 +30,8 @@ const getStatusBadgeClass = (status) => {
 
 export default function ReturnBarang() {
   const { barangList, returnHistory, prosesReturnBarang } = useInventory();
+  const { isEnglish } = useSettings();
+  const L = (id, en) => (isEnglish ? en : id);
 
   const [transactions, setTransactions] = useState([]);
   const [noReferensi, setNoReferensi] = useState("");
@@ -56,7 +59,7 @@ export default function ReturnBarang() {
           );
         }
       } catch {
-        // Abaikan jika gagal memuat daftar transaksi
+        // Abaikan
       }
     };
     loadTransactions();
@@ -104,7 +107,12 @@ export default function ReturnBarang() {
     e.preventDefault();
     const qtyAngka = Math.max(0, Number(jumlahReturn) || 0);
     if (qtyAngka <= 0) {
-      toast.error("Jumlah barang return harus lebih dari 0.");
+      toast.error(
+        L(
+          "Jumlah barang return harus lebih dari 0.",
+          "Return quantity must be greater than 0.",
+        ),
+      );
       return;
     }
 
@@ -126,8 +134,14 @@ export default function ReturnBarang() {
       const isLayak = kondisiBarang === "Layak Jual";
       toast.success(
         isLayak
-          ? `Return ${kode} (${selectedBarang.nama} +${qtyAngka} ${selectedBarang.satuan}) dicatat ke stok layak jual.`
-          : `Return ${kode} (${selectedBarang.nama} ${qtyAngka} ${selectedBarang.satuan}) dipisahkan ke kategori rusak/karantina.`,
+          ? L(
+              `Return ${kode} (${selectedBarang.nama} +${qtyAngka} ${selectedBarang.satuan}) dicatat ke stok layak jual.`,
+              `Return ${kode} (${selectedBarang.nama} +${qtyAngka} ${selectedBarang.satuan}) added to sellable stock.`,
+            )
+          : L(
+              `Return ${kode} (${selectedBarang.nama} ${qtyAngka} ${selectedBarang.satuan}) dipisahkan ke kategori rusak/karantina.`,
+              `Return ${kode} (${selectedBarang.nama} ${qtyAngka} ${selectedBarang.satuan}) isolated to damaged stock.`,
+            ),
       );
     } finally {
       setSaving(false);
@@ -136,20 +150,17 @@ export default function ReturnBarang() {
 
   return (
     <div className="space-y-4">
-      {/* Baris Atas: Form Return Barang + Ringkasan Stok Terdampak */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        {/* Kiri: Form Return Barang */}
         <div className="xl:col-span-8 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70">
           <h2 className="text-sm sm:text-base font-bold text-[#04132B] mb-4">
-            Form Return Barang
+            {L("Form Return Barang", "Item Return Form")}
           </h2>
 
           <form onSubmit={handleProsesReturn} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* No. Referensi Transaksi */}
               <div>
                 <label className="block text-xs font-bold text-[#04132B] mb-1.5">
-                  No. Referensi Transaksi
+                  {L("No. Referensi Transaksi", "Reference Transaction No.")}
                 </label>
                 <select
                   value={noReferensi}
@@ -165,7 +176,9 @@ export default function ReturnBarang() {
                   }}
                   className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs sm:text-sm font-semibold text-[#04132B] focus:outline-none focus:border-[#FF7A1A]"
                 >
-                  <option value="">-- Pilih Transaksi Asal --</option>
+                  <option value="">
+                    {L("-- Pilih Transaksi Asal --", "-- Select Transaction --")}
+                  </option>
                   {transactions.map((trx) => (
                     <option key={trx.transaction_id} value={trx.invoice_number}>
                       {trx.invoice_number} —{" "}
@@ -175,31 +188,30 @@ export default function ReturnBarang() {
                 </select>
               </div>
 
-              {/* Supplier / Pihak Terkait */}
               <div>
                 <label className="block text-xs font-bold text-[#04132B] mb-1.5">
-                  Pelanggan / Pihak Terkait
+                  {L("Pelanggan / Pihak Terkait", "Customer / Related Party")}
                 </label>
                 <input
                   type="text"
                   value={pihakTerkait}
                   onChange={(e) => setPihakTerkait(e.target.value)}
-                  placeholder="Nama pelanggan / pihak terkait"
                   className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs sm:text-sm font-semibold text-[#04132B] focus:outline-none focus:border-[#FF7A1A]"
                 />
               </div>
 
-              {/* Pilih Suku Cadang */}
               <div>
                 <label className="block text-xs font-bold text-[#04132B] mb-1.5">
-                  Pilih Suku Cadang
+                  {L("Pilih Suku Cadang", "Select Spare Part")}
                 </label>
                 <select
                   value={activeSku}
                   onChange={(e) => setSelectedSku(e.target.value)}
                   className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs sm:text-sm font-semibold text-[#04132B] focus:outline-none focus:border-[#FF7A1A]"
                 >
-                  <option value="">-- Pilih Suku Cadang --</option>
+                  <option value="">
+                    {L("-- Pilih Suku Cadang --", "-- Select Spare Part --")}
+                  </option>
                   {barangList.map((item) => (
                     <option key={item.product_id} value={item.sku}>
                       {item.nama} ({item.sku})
@@ -208,25 +220,27 @@ export default function ReturnBarang() {
                 </select>
               </div>
 
-              {/* Kondisi Barang */}
               <div>
                 <label className="block text-xs font-bold text-[#04132B] mb-1.5">
-                  Kondisi Barang
+                  {L("Kondisi Barang", "Item Condition")}
                 </label>
                 <select
                   value={kondisiBarang}
                   onChange={(e) => setKondisiBarang(e.target.value)}
                   className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs sm:text-sm font-semibold text-[#04132B] focus:outline-none focus:border-[#FF7A1A]"
                 >
-                  <option value="Layak Jual">Layak Jual</option>
-                  <option value="Rusak / Cacat">Rusak / Cacat</option>
+                  <option value="Layak Jual">
+                    {L("Layak Jual", "Sellable / Good")}
+                  </option>
+                  <option value="Rusak / Cacat">
+                    {L("Rusak / Cacat", "Damaged / Defective")}
+                  </option>
                 </select>
               </div>
 
-              {/* Jumlah Return */}
               <div>
                 <label className="block text-xs font-bold text-[#04132B] mb-1.5">
-                  Jumlah Return
+                  {L("Jumlah Return", "Return Qty")}
                 </label>
                 <input
                   type="number"
@@ -237,10 +251,9 @@ export default function ReturnBarang() {
                 />
               </div>
 
-              {/* Tanggal */}
               <div>
                 <label className="block text-xs font-bold text-[#04132B] mb-1.5">
-                  Tanggal (WIB)
+                  {L("Tanggal (WIB)", "Date (WIB)")}
                 </label>
                 <input
                   type="date"
@@ -250,10 +263,9 @@ export default function ReturnBarang() {
                 />
               </div>
 
-              {/* Catatan */}
               <div className="md:col-span-2">
                 <label className="block text-xs font-bold text-[#04132B] mb-1.5">
-                  Catatan
+                  {L("Catatan", "Notes")}
                 </label>
                 <input
                   type="text"
@@ -270,24 +282,24 @@ export default function ReturnBarang() {
                 disabled={saving}
                 className="bg-[#FF7A1A] hover:bg-[#e5680e] active:scale-[0.995] text-white font-bold text-xs sm:text-sm px-6 py-2.5 rounded-xl shadow-xs transition cursor-pointer disabled:opacity-60"
               >
-                {saving ? "Memproses..." : "Proses Return"}
+                {saving
+                  ? L("Memproses...", "Processing...")
+                  : L("Proses Return", "Process Return")}
               </button>
             </div>
           </form>
         </div>
 
-        {/* Kanan: Ringkasan Stok Terdampak & Dampak Kondisi Stok */}
         <div className="xl:col-span-4 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70 flex flex-col justify-between gap-4">
           <div className="space-y-3.5">
             <h2 className="text-sm sm:text-base font-bold text-[#04132B]">
-              Ringkasan Stok Terdampak
+              {L("Ringkasan Stok Terdampak", "Affected Stock Summary")}
             </h2>
 
             <p className="text-xs font-bold text-[#04132B]">
-              Dampak Kondisi Stok
+              {L("Dampak Kondisi Stok", "Stock Condition Impact")}
             </p>
 
-            {/* Box Kondisi Layak Jual */}
             <div
               className={`rounded-xl p-3 border transition ${
                 kondisiBarang === "Layak Jual"
@@ -297,10 +309,13 @@ export default function ReturnBarang() {
             >
               <div className="flex items-center justify-between gap-2 mb-2">
                 <span className="text-xs font-semibold text-slate-800">
-                  Kondisi: <strong className="font-bold">Layak Jual</strong>
+                  {L("Kondisi:", "Condition:")}{" "}
+                  <strong className="font-bold">
+                    {L("Layak Jual", "Sellable")}
+                  </strong>
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-700">
-                  Inbound/Penambahan
+                  {L("Inbound/Penambahan", "Inbound/Addition")}
                 </span>
               </div>
 
@@ -310,17 +325,18 @@ export default function ReturnBarang() {
                 </div>
                 <div className="text-[11px] leading-snug">
                   <p className="font-bold text-[#04132B]">
-                    Menambah Stok Siap Jual.
+                    {L("Menambah Stok Siap Jual.", "Adds to Sellable Stock.")}
                   </p>
                   <p className="text-slate-600 mt-0.5">
-                    Jumlah stok yang dapat dijual akan bertambah secara
-                    otomatis.
+                    {L(
+                      "Jumlah stok yang dapat dijual akan bertambah secara otomatis.",
+                      "Available stock for sale will increase automatically.",
+                    )}
                   </p>
                 </div>
               </div>
             </div>
 
-            {/* Box Kondisi Rusak / Cacat */}
             <div
               className={`rounded-xl p-3 border transition ${
                 kondisiBarang === "Rusak / Cacat"
@@ -330,10 +346,13 @@ export default function ReturnBarang() {
             >
               <div className="flex items-center justify-between gap-2 mb-2">
                 <span className="text-xs font-semibold text-slate-800">
-                  Kondisi: <strong className="font-bold">Rusak / Cacat</strong>
+                  {L("Kondisi:", "Condition:")}{" "}
+                  <strong className="font-bold">
+                    {L("Rusak / Cacat", "Damaged")}
+                  </strong>
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-red-100 text-red-600">
-                  Isolation/Karantina
+                  {L("Isolation/Karantina", "Quarantine")}
                 </span>
               </div>
 
@@ -343,11 +362,16 @@ export default function ReturnBarang() {
                 </div>
                 <div className="text-[11px] leading-snug">
                   <p className="font-bold text-[#04132B]">
-                    Dipisah ke Kategori Rusak.
+                    {L(
+                      "Dipisah ke Kategori Rusak.",
+                      "Isolated to Damaged Category.",
+                    )}
                   </p>
                   <p className="text-slate-600 mt-0.5">
-                    Barang ditempatkan terpisah tanpa merusak prediksi
-                    forecasting.
+                    {L(
+                      "Barang ditempatkan terpisah tanpa merusak prediksi forecasting.",
+                      "Items are separated without skewing forecasting accuracy.",
+                    )}
                   </p>
                 </div>
               </div>
@@ -356,15 +380,16 @@ export default function ReturnBarang() {
         </div>
       </div>
 
-      {/* Baris Bawah: Riwayat Return Barang */}
+      {/* Riwayat Return */}
       <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3.5">
           <div>
             <h2 className="text-sm sm:text-base font-bold text-[#04132B]">
-              Riwayat Return Barang
+              {L("Riwayat Return Barang", "Item Return History")}
             </h2>
             <span className="text-xs text-slate-500">
-              {filteredHistory.length} return tercatat
+              {filteredHistory.length}{" "}
+              {L("return tercatat", "returns recorded")}
             </span>
           </div>
 
@@ -377,7 +402,10 @@ export default function ReturnBarang() {
                 setSearchQuery(e.target.value);
                 setCurrentPage(1);
               }}
-              placeholder="Cari kode return, SKU, atau item..."
+              placeholder={L(
+                "Cari kode return, SKU, atau item...",
+                "Search return code, SKU, or item...",
+              )}
               className="w-full pl-9 pr-4 py-1.5 rounded-full bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:border-[#FF7A1A]"
             />
           </div>
@@ -387,12 +415,20 @@ export default function ReturnBarang() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50/90 border-b border-slate-200/70 text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                <th className="py-3 px-4">Kode Return</th>
-                <th className="py-3 px-4">Item</th>
-                <th className="py-3 px-4 text-center">Qty</th>
-                <th className="py-3 px-4 text-center">Kondisi</th>
-                <th className="py-3 px-4 text-center">Tanggal (WIB)</th>
-                <th className="py-3 px-4 text-center">Status</th>
+                <th className="py-3 px-4">
+                  {L("Kode Return", "Return Code")}
+                </th>
+                <th className="py-3 px-4">{L("Item", "Item")}</th>
+                <th className="py-3 px-4 text-center">{L("Qty", "Qty")}</th>
+                <th className="py-3 px-4 text-center">
+                  {L("Kondisi", "Condition")}
+                </th>
+                <th className="py-3 px-4 text-center">
+                  {L("Tanggal (WIB)", "Date (WIB)")}
+                </th>
+                <th className="py-3 px-4 text-center">
+                  {L("Status", "Status")}
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs sm:text-sm text-slate-700">
@@ -402,7 +438,10 @@ export default function ReturnBarang() {
                     colSpan={6}
                     className="py-8 text-center text-xs sm:text-sm text-slate-500"
                   >
-                    Belum ada riwayat return yang cocok.
+                    {L(
+                      "Belum ada riwayat return yang cocok.",
+                      "No matching return history.",
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -428,7 +467,9 @@ export default function ReturnBarang() {
                           row.kondisi,
                         )}`}
                       >
-                        {row.kondisi}
+                        {row.kondisi === "Layak Jual"
+                          ? L("Layak Jual", "Sellable")
+                          : L("Rusak/Cacat", "Damaged")}
                       </span>
                     </td>
                     <td className="py-3 px-4 text-center text-slate-600 whitespace-nowrap">
@@ -442,7 +483,9 @@ export default function ReturnBarang() {
                           row.status,
                         )}`}
                       >
-                        {row.status}
+                        {row.status === "Berhasil"
+                          ? L("Berhasil", "Completed")
+                          : L("Diproses", "Processed")}
                       </span>
                     </td>
                   </tr>
@@ -455,8 +498,10 @@ export default function ReturnBarang() {
         {totalPages > 1 && (
           <div className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600">
             <span>
-              Halaman <strong className="text-[#04132B]">{safePage}</strong>{" "}
-              dari <strong className="text-[#04132B]">{totalPages}</strong>
+              {L("Halaman", "Page")}{" "}
+              <strong className="text-[#04132B]">{safePage}</strong>{" "}
+              {L("dari", "of")}{" "}
+              <strong className="text-[#04132B]">{totalPages}</strong>
             </span>
             <div className="flex items-center gap-1.5">
               <button
@@ -466,24 +511,8 @@ export default function ReturnBarang() {
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer font-semibold"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
-                <span>Sebelumnya</span>
+                <span>{L("Sebelumnya", "Previous")}</span>
               </button>
-              {Array.from({ length: totalPages }, (_, idx) => idx + 1).map(
-                (page) => (
-                  <button
-                    key={page}
-                    type="button"
-                    onClick={() => setCurrentPage(page)}
-                    className={`w-8 h-8 rounded-lg font-bold transition cursor-pointer ${
-                      page === safePage
-                        ? "bg-[#04132B] text-white"
-                        : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
-                    }`}
-                  >
-                    {page}
-                  </button>
-                ),
-              )}
               <button
                 type="button"
                 disabled={safePage >= totalPages}
@@ -492,7 +521,7 @@ export default function ReturnBarang() {
                 }
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer font-semibold"
               >
-                <span>Berikutnya</span>
+                <span>{L("Berikutnya", "Next")}</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>

@@ -10,6 +10,7 @@ import {
 import { toast } from "sonner";
 import api from "../api/axios";
 import { useInventory } from "../context/useInventory";
+import { useSettings } from "../context/useSettings";
 import { formatTanggalWib } from "../utils/dateWib";
 
 const typeFilters = ["Semua", "Masuk", "Keluar", "Return"];
@@ -18,8 +19,8 @@ const ITEMS_PER_PAGE = 6;
 const formatRupiah = (val) =>
   `Rp ${Number(val || 0).toLocaleString("id-ID")}`;
 
-const getCardBadgeClass = (tipe) => {
-  switch (tipe) {
+const getCardBadgeClass = (tipeKey) => {
+  switch (tipeKey) {
     case "Masuk":
       return "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200";
     case "Keluar":
@@ -30,7 +31,8 @@ const getCardBadgeClass = (tipe) => {
 };
 
 const getKondisiBadgeClass = (kondisi) => {
-  if (kondisi.toLowerCase().includes("rusak")) {
+  const lower = kondisi.toLowerCase();
+  if (lower.includes("rusak") || lower.includes("damaged")) {
     return "bg-red-50 text-red-700 ring-1 ring-red-200";
   }
   return "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200";
@@ -38,7 +40,16 @@ const getKondisiBadgeClass = (kondisi) => {
 
 export default function BuktiTransaksi() {
   const { barangList } = useInventory();
-  const [docs, setDocs] = useState([]);
+  const { settings } = useSettings();
+
+  const isEnglish = settings?.system_language?.startsWith("English");
+  const L = (id, en) => (isEnglish ? en : id);
+
+  const [rawData, setRawData] = useState({
+    purchases: [],
+    sales: [],
+    returns: [],
+  });
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedType, setSelectedType] = useState("Semua");
   const [selectedId, setSelectedId] = useState("");
@@ -60,132 +71,194 @@ export default function BuktiTransaksi() {
           api.get("/transactions"),
           api.get("/returns"),
         ]);
-
-        const purchases = (purRes.data?.data || []).map((p) => {
-          const details = p.purchase_details || [];
-          const totalQty = details.reduce(
-            (s, d) => s + Number(d.quantity_in || 0),
-            0,
-          );
-          const waktu = formatTanggalWib(p.purchase_date, true);
-          return {
-            id: `in-${p.purchase_id}`,
-            sortTime: new Date(p.purchase_date).getTime(),
-            noTransaksi: p.po_number,
-            tipe: "Masuk",
-            ringkasanJenis: "Masuk • Restock Supplier",
-            waktuSingkat: waktu,
-            footerSingkat: `${details.length} Item (${totalQty} Unit) • ${formatRupiah(p.total_cost)}`,
-            judulDokumen: "BUKTI TRANSAKSI MASUK",
-            tanggalWaktuLengkap: waktu,
-            pihakTerkait: p.suppliers?.supplier_name || "-",
-            jenisTransaksiLengkap: "Masuk (Pembelian / Restock)",
-            petugas: p.users?.full_name || p.users?.username || "-",
-            items: details.map((d, idx) => ({
-              no: idx + 1,
-              sku: d.products?.sku_code || "-",
-              nama: d.products?.product_name || "-",
-              tipeMotor: tipeBySku[d.products?.sku_code] || "Suku Cadang",
-              qty: `${d.quantity_in} ${d.products?.unit || "Unit"}`,
-              kondisi: "Baru / Layak",
-            })),
-            totalLabel: `Total: ${totalQty} Unit (${formatRupiah(p.total_cost)})`,
-            kondisiAkhir: "Terverifikasi Gudang",
-          };
+        setRawData({
+          purchases: purRes.data?.data || [],
+          sales: trxRes.data?.data || [],
+          returns: retRes.data?.data || [],
         });
-
-        const sales = (trxRes.data?.data || []).map((t) => {
-          const details = t.transaction_details || [];
-          const totalQty = details.reduce(
-            (s, d) => s + Number(d.quantity || 0),
-            0,
-          );
-          const waktu = formatTanggalWib(t.transaction_date, true);
-          return {
-            id: `out-${t.transaction_id}`,
-            sortTime: new Date(t.transaction_date).getTime(),
-            noTransaksi: t.invoice_number,
-            tipe: "Keluar",
-            ringkasanJenis: "Keluar • Penjualan Langsung",
-            waktuSingkat: waktu,
-            footerSingkat: `${details.length} Item (${totalQty} Unit) • ${formatRupiah(t.total_amount)}`,
-            judulDokumen: "BUKTI TRANSAKSI KELUAR",
-            tanggalWaktuLengkap: waktu,
-            pihakTerkait: t.customers?.customer_name || "Pelanggan Umum",
-            jenisTransaksiLengkap: "Keluar (Penjualan / Pengambilan)",
-            petugas: t.users?.full_name || t.users?.username || "-",
-            items: details.map((d, idx) => ({
-              no: idx + 1,
-              sku: d.products?.sku_code || "-",
-              nama: d.products?.product_name || "-",
-              tipeMotor: tipeBySku[d.products?.sku_code] || "Suku Cadang",
-              qty: `${d.quantity} ${d.products?.unit || "Unit"}`,
-              kondisi: "Baru / Layak",
-            })),
-            totalLabel: `Total: ${totalQty} Unit (${formatRupiah(t.total_amount)})`,
-            kondisiAkhir: "Lengkap & Segel Baik",
-          };
-        });
-
-        const returns = (retRes.data?.data || []).map((r) => {
-          const details = r.return_details || [];
-          const totalQty = details.reduce(
-            (s, d) => s + Number(d.quantity_returned || 0),
-            0,
-          );
-          const hasDamaged = details.some((d) => d.item_condition !== "good");
-          const waktu = formatTanggalWib(r.return_date, true);
-          return {
-            id: `rtn-${r.return_id}`,
-            sortTime: new Date(r.return_date).getTime(),
-            noTransaksi: r.return_number,
-            tipe: "Return",
-            ringkasanJenis: hasDamaged
-              ? "Return • Karantina / Rusak"
-              : "Return • Layak Jual",
-            waktuSingkat: waktu,
-            footerSingkat: `${details.length} Item (${totalQty} Unit) • ${hasDamaged ? "Barang Rusak" : "Layak Jual"}`,
-            judulDokumen: "BUKTI RETURN BARANG",
-            tanggalWaktuLengkap: waktu,
-            pihakTerkait:
-              r.transactions?.invoice_number || `TRX-${r.transaction_id}`,
-            jenisTransaksiLengkap: "Return (Pengembalian Barang)",
-            petugas: r.users?.full_name || "-",
-            items: details.map((d, idx) => ({
-              no: idx + 1,
-              sku: d.products?.sku_code || "-",
-              nama: d.products?.product_name || "-",
-              tipeMotor: tipeBySku[d.products?.sku_code] || "Suku Cadang",
-              qty: `${d.quantity_returned} ${d.products?.unit || "Unit"}`,
-              kondisi:
-                d.item_condition === "good" ? "Layak Jual" : "Rusak / Cacat",
-            })),
-            totalLabel: `Total: ${totalQty} Unit`,
-            kondisiAkhir: hasDamaged
-              ? "Dipisah ke Kategori Rusak"
-              : "Masuk ke Stok Layak Jual",
-          };
-        });
-
-        const merged = [...purchases, ...sales, ...returns].sort(
-          (a, b) => b.sortTime - a.sortTime,
-        );
-        setDocs(merged);
       } catch (error) {
         toast.error(
-          error.response?.data?.message || "Gagal memuat bukti transaksi.",
+          error.response?.data?.message ||
+            (settings?.system_language?.startsWith("English")
+              ? "Failed to load transaction receipts."
+              : "Gagal memuat bukti transaksi."),
         );
       }
     };
     loadAllBukti();
-  }, [tipeBySku]);
+  }, [settings?.system_language]);
+
+  const docs = useMemo(() => {
+    const purchases = rawData.purchases.map((p) => {
+      const details = p.purchase_details || [];
+      const totalQty = details.reduce(
+        (s, d) => s + Number(d.quantity_in || 0),
+        0,
+      );
+      const waktu = formatTanggalWib(p.purchase_date, true);
+      return {
+        id: `in-${p.purchase_id}`,
+        sortTime: new Date(p.purchase_date).getTime(),
+        noTransaksi: p.po_number,
+        tipeKey: "Masuk",
+        tipeLabel: isEnglish ? "Inbound" : "Masuk",
+        ringkasanJenis: isEnglish
+          ? "Inbound • Supplier Restock"
+          : "Masuk • Restock Supplier",
+        waktuSingkat: waktu,
+        footerSingkat: `${details.length} ${isEnglish ? "Items" : "Item"} (${totalQty} ${isEnglish ? "Units" : "Unit"}) • ${formatRupiah(p.total_cost)}`,
+        judulDokumen: isEnglish
+          ? "INBOUND TRANSACTION RECEIPT"
+          : "BUKTI TRANSAKSI MASUK",
+        tanggalWaktuLengkap: waktu,
+        pihakTerkait: p.suppliers?.supplier_name || "-",
+        jenisTransaksiLengkap: isEnglish
+          ? "Inbound (Purchase / Restock)"
+          : "Masuk (Pembelian / Restock)",
+        petugas: p.users?.full_name || p.users?.username || "-",
+        items: details.map((d, idx) => ({
+          no: idx + 1,
+          sku: d.products?.sku_code || "-",
+          nama: d.products?.product_name || "-",
+          tipeMotor:
+            tipeBySku[d.products?.sku_code] ||
+            (isEnglish ? "Spare Part" : "Suku Cadang"),
+          qty: `${d.quantity_in} ${d.products?.unit || "Unit"}`,
+          kondisi: isEnglish ? "New / Sellable" : "Baru / Layak",
+        })),
+        totalLabel: `Total: ${totalQty} ${isEnglish ? "Units" : "Unit"} (${formatRupiah(p.total_cost)})`,
+        kondisiAkhir: isEnglish
+          ? "Warehouse Verified"
+          : "Terverifikasi Gudang",
+      };
+    });
+
+    const sales = rawData.sales.map((t) => {
+      const details = t.transaction_details || [];
+      const totalQty = details.reduce(
+        (s, d) => s + Number(d.quantity || 0),
+        0,
+      );
+      const waktu = formatTanggalWib(t.transaction_date, true);
+      return {
+        id: `out-${t.transaction_id}`,
+        sortTime: new Date(t.transaction_date).getTime(),
+        noTransaksi: t.invoice_number,
+        tipeKey: "Keluar",
+        tipeLabel: isEnglish ? "Outbound" : "Keluar",
+        ringkasanJenis: isEnglish
+          ? "Outbound • Direct Sale"
+          : "Keluar • Penjualan Langsung",
+        waktuSingkat: waktu,
+        footerSingkat: `${details.length} ${isEnglish ? "Items" : "Item"} (${totalQty} ${isEnglish ? "Units" : "Unit"}) • ${formatRupiah(t.total_amount)}`,
+        judulDokumen: isEnglish
+          ? "OUTBOUND TRANSACTION RECEIPT"
+          : "BUKTI TRANSAKSI KELUAR",
+        tanggalWaktuLengkap: waktu,
+        pihakTerkait:
+          t.customers?.customer_name ||
+          (isEnglish ? "Walk-in Customer" : "Pelanggan Umum"),
+        jenisTransaksiLengkap: isEnglish
+          ? "Outbound (Sales / Dispatch)"
+          : "Keluar (Penjualan / Pengambilan)",
+        petugas: t.users?.full_name || t.users?.username || "-",
+        items: details.map((d, idx) => ({
+          no: idx + 1,
+          sku: d.products?.sku_code || "-",
+          nama: d.products?.product_name || "-",
+          tipeMotor:
+            tipeBySku[d.products?.sku_code] ||
+            (isEnglish ? "Spare Part" : "Suku Cadang"),
+          qty: `${d.quantity} ${d.products?.unit || "Unit"}`,
+          kondisi: isEnglish ? "New / Sellable" : "Baru / Layak",
+        })),
+        totalLabel: `Total: ${totalQty} ${isEnglish ? "Units" : "Unit"} (${formatRupiah(t.total_amount)})`,
+        kondisiAkhir: isEnglish
+          ? "Complete & Sealed"
+          : "Lengkap & Segel Baik",
+      };
+    });
+
+    const returns = rawData.returns.map((r) => {
+      const details = r.return_details || [];
+      const totalQty = details.reduce(
+        (s, d) => s + Number(d.quantity_returned || 0),
+        0,
+      );
+      const hasDamaged = details.some((d) => d.item_condition !== "good");
+      const waktu = formatTanggalWib(r.return_date, true);
+      return {
+        id: `rtn-${r.return_id}`,
+        sortTime: new Date(r.return_date).getTime(),
+        noTransaksi: r.return_number,
+        tipeKey: "Return",
+        tipeLabel: "Return",
+        ringkasanJenis: hasDamaged
+          ? isEnglish
+            ? "Return • Quarantine / Damaged"
+            : "Return • Karantina / Rusak"
+          : isEnglish
+            ? "Return • Sellable"
+            : "Return • Layak Jual",
+        waktuSingkat: waktu,
+        footerSingkat: `${details.length} ${isEnglish ? "Items" : "Item"} (${totalQty} ${isEnglish ? "Units" : "Unit"}) • ${
+          hasDamaged
+            ? isEnglish
+              ? "Damaged Item"
+              : "Barang Rusak"
+            : isEnglish
+              ? "Sellable"
+              : "Layak Jual"
+        }`,
+        judulDokumen: isEnglish
+          ? "ITEM RETURN RECEIPT"
+          : "BUKTI RETURN BARANG",
+        tanggalWaktuLengkap: waktu,
+        pihakTerkait:
+          r.transactions?.invoice_number || `TRX-${r.transaction_id}`,
+        jenisTransaksiLengkap: isEnglish
+          ? "Return (Item Return)"
+          : "Return (Pengembalian Barang)",
+        petugas: r.users?.full_name || "-",
+        items: details.map((d, idx) => ({
+          no: idx + 1,
+          sku: d.products?.sku_code || "-",
+          nama: d.products?.product_name || "-",
+          tipeMotor:
+            tipeBySku[d.products?.sku_code] ||
+            (isEnglish ? "Spare Part" : "Suku Cadang"),
+          qty: `${d.quantity_returned} ${d.products?.unit || "Unit"}`,
+          kondisi:
+            d.item_condition === "good"
+              ? isEnglish
+                ? "Sellable"
+                : "Layak Jual"
+              : isEnglish
+                ? "Damaged / Defective"
+                : "Rusak / Cacat",
+        })),
+        totalLabel: `Total: ${totalQty} ${isEnglish ? "Units" : "Unit"}`,
+        kondisiAkhir: hasDamaged
+          ? isEnglish
+            ? "Separated to Damaged Category"
+            : "Dipisah ke Kategori Rusak"
+          : isEnglish
+            ? "Returned to Sellable Stock"
+            : "Masuk ke Stok Layak Jual",
+      };
+    });
+
+    return [...purchases, ...sales, ...returns].sort(
+      (a, b) => b.sortTime - a.sortTime,
+    );
+  }, [rawData, tipeBySku, isEnglish]);
 
   const filteredList = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return docs.filter((item) => {
       const matchType =
         selectedType === "Semua" ||
-        item.tipe.toLowerCase() === selectedType.toLowerCase();
+        item.tipeKey.toLowerCase() === selectedType.toLowerCase();
       const matchQuery =
         !q ||
         item.noTransaksi.toLowerCase().includes(q) ||
@@ -219,7 +292,12 @@ export default function BuktiTransaksi() {
 
   const handlePrintBukti = () => {
     if (!activeBukti) {
-      toast.error("Pilih bukti transaksi terlebih dahulu.");
+      toast.error(
+        L(
+          "Pilih bukti transaksi terlebih dahulu.",
+          "Please select a transaction receipt first.",
+        ),
+      );
       return;
     }
     window.print();
@@ -227,13 +305,28 @@ export default function BuktiTransaksi() {
 
   const handleDownloadPdf = () => {
     if (!activeBukti) {
-      toast.error("Pilih bukti transaksi terlebih dahulu.");
+      toast.error(
+        L(
+          "Pilih bukti transaksi terlebih dahulu.",
+          "Please select a transaction receipt first.",
+        ),
+      );
       return;
     }
     toast.success(
-      `Menyiapkan dokumen bukti ${activeBukti.noTransaksi} untuk dicetak / disimpan sebagai PDF.`,
+      L(
+        `Menyiapkan dokumen bukti ${activeBukti.noTransaksi} untuk dicetak / disimpan sebagai PDF.`,
+        `Preparing receipt document ${activeBukti.noTransaksi} to print / save as PDF.`,
+      ),
     );
     window.print();
+  };
+
+  const getTypeFilterLabel = (type) => {
+    if (type === "Semua") return L("Semua", "All");
+    if (type === "Masuk") return L("Masuk", "Inbound");
+    if (type === "Keluar") return L("Keluar", "Outbound");
+    return "Return";
   };
 
   return (
@@ -250,14 +343,20 @@ export default function BuktiTransaksi() {
                 setSearchQuery(e.target.value);
                 setCurrentPage(1);
               }}
-              placeholder="Cari no. transaksi, SKU, petugas..."
-              aria-label="Cari nomor transaksi"
+              placeholder={L(
+                "Cari no. transaksi, SKU, petugas...",
+                "Search trx no., SKU, staff...",
+              )}
+              aria-label={L(
+                "Cari nomor transaksi",
+                "Search transaction number",
+              )}
               className="w-full pl-9 pr-4 py-1.5 rounded-full bg-white border border-slate-300 text-xs text-slate-700 placeholder-slate-400 shadow-2xs focus:outline-none focus:border-[#FF7A1A]"
             />
           </div>
 
           <span className="text-xs font-bold text-[#04132B] ml-1">
-            Type Filter:
+            {L("Filter Tipe:", "Type Filter:")}
           </span>
 
           {typeFilters.map((type) => {
@@ -276,7 +375,7 @@ export default function BuktiTransaksi() {
                     : "bg-white text-[#04132B] border border-slate-200 hover:bg-slate-50"
                 }`}
               >
-                {type}
+                {getTypeFilterLabel(type)}
               </button>
             );
           })}
@@ -287,7 +386,7 @@ export default function BuktiTransaksi() {
           onClick={handleDownloadPdf}
           className="inline-flex items-center justify-center bg-[#04132B] hover:bg-[#0b234d] text-white font-semibold text-xs px-5 py-2 rounded-xl shadow-xs transition cursor-pointer self-start xl:self-auto"
         >
-          Cetak / Unduh PDF
+          {L("Cetak / Unduh PDF", "Print / Download PDF")}
         </button>
       </div>
 
@@ -297,16 +396,19 @@ export default function BuktiTransaksi() {
         <div className="xl:col-span-5 bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200/70 space-y-3">
           <div className="flex items-center justify-between gap-2 mb-1">
             <h2 className="text-sm sm:text-base font-bold text-[#04132B]">
-              Daftar Bukti Transaksi
+              {L("Daftar Bukti Transaksi", "Transaction Receipts List")}
             </h2>
             <span className="text-xs text-slate-500">
-              {filteredList.length} dokumen
+              {filteredList.length} {L("dokumen", "documents")}
             </span>
           </div>
 
           {paginatedList.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs sm:text-sm text-slate-500">
-              Tidak ada bukti transaksi yang cocok dengan pencarian atau filter.
+              {L(
+                "Tidak ada bukti transaksi yang cocok dengan pencarian atau filter.",
+                "No transaction receipts match your search or filter.",
+              )}
             </div>
           ) : (
             <div className="space-y-3">
@@ -329,10 +431,10 @@ export default function BuktiTransaksi() {
                       </span>
                       <span
                         className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${getCardBadgeClass(
-                          item.tipe,
+                          item.tipeKey,
                         )}`}
                       >
-                        {item.tipe}
+                        {item.tipeLabel}
                       </span>
                     </div>
 
@@ -355,7 +457,8 @@ export default function BuktiTransaksi() {
           {totalPages > 1 && (
             <div className="pt-2 flex items-center justify-between text-xs text-slate-600">
               <span>
-                Hal. <strong className="text-[#04132B]">{safePage}</strong> /{" "}
+                {L("Hal.", "Page")}{" "}
+                <strong className="text-[#04132B]">{safePage}</strong> /{" "}
                 {totalPages}
               </span>
               <div className="flex items-center gap-1.5">
@@ -386,7 +489,7 @@ export default function BuktiTransaksi() {
         <div className="xl:col-span-7 bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200/70 flex flex-col justify-between">
           <div>
             <h2 className="text-sm sm:text-base font-bold text-[#04132B] mb-3">
-              Pratinjau Bukti Transaksi
+              {L("Pratinjau Bukti Transaksi", "Transaction Receipt Preview")}
             </h2>
 
             {activeBukti ? (
@@ -401,7 +504,10 @@ export default function BuktiTransaksi() {
                         MotoStock
                       </p>
                       <p className="text-[11px] text-slate-500">
-                        Sistem Manajemen Stok Suku Cadang
+                        {L(
+                          "Sistem Manajemen Stok Suku Cadang",
+                          "Spare Parts Inventory Management System",
+                        )}
                       </p>
                     </div>
                   </div>
@@ -419,7 +525,7 @@ export default function BuktiTransaksi() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-xs bg-white rounded-lg p-3 border border-slate-200/70">
                   <div>
                     <span className="text-slate-500 block text-[11px]">
-                      Tanggal & Waktu (WIB)
+                      {L("Tanggal & Waktu (WIB)", "Date & Time (WIB)")}
                     </span>
                     <span className="font-bold text-[#04132B]">
                       {activeBukti.tanggalWaktuLengkap}
@@ -428,7 +534,10 @@ export default function BuktiTransaksi() {
 
                   <div>
                     <span className="text-slate-500 block text-[11px]">
-                      Pihak Terkait / Referensi
+                      {L(
+                        "Pihak Terkait / Referensi",
+                        "Related Party / Reference",
+                      )}
                     </span>
                     <span className="font-bold text-[#04132B]">
                       {activeBukti.pihakTerkait}
@@ -437,7 +546,7 @@ export default function BuktiTransaksi() {
 
                   <div>
                     <span className="text-slate-500 block text-[11px]">
-                      Jenis Transaksi
+                      {L("Jenis Transaksi", "Transaction Type")}
                     </span>
                     <span className="font-bold text-[#04132B]">
                       {activeBukti.jenisTransaksiLengkap}
@@ -446,7 +555,7 @@ export default function BuktiTransaksi() {
 
                   <div>
                     <span className="text-slate-500 block text-[11px]">
-                      Petugas
+                      {L("Petugas", "Staff")}
                     </span>
                     <span className="font-bold text-[#04132B]">
                       {activeBukti.petugas}
@@ -460,11 +569,15 @@ export default function BuktiTransaksi() {
                       <tr className="bg-slate-50/90 border-b border-slate-200/80 text-[10px] font-bold uppercase tracking-wider text-slate-600">
                         <th className="py-2.5 px-3 text-center">No</th>
                         <th className="py-2.5 px-3">SKU</th>
-                        <th className="py-2.5 px-3">Nama Suku Cadang</th>
-                        <th className="py-2.5 px-3">Tipe Motor</th>
+                        <th className="py-2.5 px-3">
+                          {L("Nama Suku Cadang", "Spare Part Name")}
+                        </th>
+                        <th className="py-2.5 px-3">
+                          {L("Tipe Motor", "Vehicle Type")}
+                        </th>
                         <th className="py-2.5 px-3 text-center">Qty</th>
                         <th className="py-2.5 px-3 text-center">
-                          Kondisi / Keterangan
+                          {L("Kondisi / Keterangan", "Condition / Notes")}
                         </th>
                       </tr>
                     </thead>
@@ -511,7 +624,7 @@ export default function BuktiTransaksi() {
                     {activeBukti.totalLabel}
                   </p>
                   <p className="text-xs text-slate-600 mt-0.5">
-                    Kondisi:{" "}
+                    {L("Kondisi:", "Condition:")}{" "}
                     <strong className="font-bold text-[#04132B]">
                       {activeBukti.kondisiAkhir}
                     </strong>
@@ -520,7 +633,10 @@ export default function BuktiTransaksi() {
               </div>
             ) : (
               <div className="rounded-xl border border-dashed border-slate-200 p-8 text-center text-xs sm:text-sm text-slate-500">
-                Tidak ada bukti transaksi yang dipilih.
+                {L(
+                  "Tidak ada bukti transaksi yang dipilih.",
+                  "No transaction receipt selected.",
+                )}
               </div>
             )}
           </div>
@@ -532,7 +648,7 @@ export default function BuktiTransaksi() {
               className="inline-flex items-center gap-2 bg-[#FF7A1A] hover:bg-[#e5680e] text-white font-semibold text-xs px-5 py-2.5 rounded-xl shadow-xs transition cursor-pointer"
             >
               <Printer className="w-4 h-4" />
-              <span>Cetak Bukti</span>
+              <span>{L("Cetak Bukti", "Print Receipt")}</span>
             </button>
 
             <button
@@ -541,7 +657,7 @@ export default function BuktiTransaksi() {
               className="inline-flex items-center gap-2 bg-[#04132B] hover:bg-[#0b234d] text-white font-semibold text-xs px-5 py-2.5 rounded-xl shadow-xs transition cursor-pointer"
             >
               <Download className="w-4 h-4" />
-              <span>Unduh PDF</span>
+              <span>{L("Unduh PDF", "Download PDF")}</span>
             </button>
           </div>
         </div>

@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
 import { useInventory } from "../context/useInventory";
+import { useSettings } from "../context/useSettings";
 
 const defaultTipeOptions = ["Matic", "Bebek", "Sport", "Universal"];
 const ITEMS_PER_PAGE = 10;
@@ -52,20 +53,20 @@ const getTipeBadge = (tipe) => {
 const getStokStatus = (stokLayak, batasMin) => {
   if (stokLayak <= batasMin) {
     return {
-      label: "Kritis",
+      key: "critical",
       badgeClass: "bg-red-50 text-red-700 ring-1 ring-red-200",
       textClass: "text-red-600",
     };
   }
   if (stokLayak <= batasMin + 3) {
     return {
-      label: "Menipis",
+      key: "warning",
       badgeClass: "bg-amber-50 text-amber-800 ring-1 ring-amber-200",
       textClass: "text-amber-700",
     };
   }
   return {
-    label: "Aman",
+    key: "safe",
     badgeClass: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200",
     textClass: "text-[#04132B]",
   };
@@ -74,6 +75,8 @@ const getStokStatus = (stokLayak, batasMin) => {
 export default function DataBarang() {
   const { user } = useAuth();
   const { barangList: barangRows, metrics, refreshInventory } = useInventory();
+  const { isEnglish } = useSettings();
+  const L = (id, en) => (isEnglish ? en : id);
   const isAdmin = user?.role === "admin";
 
   const [categories, setCategories] = useState([]);
@@ -82,14 +85,13 @@ export default function DataBarang() {
   const [selectedTipe, setSelectedTipe] = useState("Semua Tipe");
   const [currentPage, setCurrentPage] = useState(1);
 
-  const [modalMode, setModalMode] = useState(null); // "add" | "edit" | null
+  const [modalMode, setModalMode] = useState(null);
   const [formBarang, setFormBarang] = useState(emptyBarangForm);
   const [saving, setSaving] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
-  // State Modal Kelola Kategori
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
   const [editingCatId, setEditingCatId] = useState(null);
@@ -101,7 +103,7 @@ export default function DataBarang() {
       const { data } = await api.get("/products/categories");
       setCategories(data?.data || []);
     } catch {
-      // Abaikan jika gagal
+      // Abaikan
     }
   };
 
@@ -115,7 +117,7 @@ export default function DataBarang() {
         setCategories(catRes.data?.data || []);
         setSuppliers(supRes.data?.data || []);
       } catch {
-        // Abaikan jika gagal memuat dropdown awal
+        // Abaikan
       }
     };
     loadDropdowns();
@@ -237,11 +239,15 @@ export default function DataBarang() {
   const handleSaveBarang = async (e) => {
     e.preventDefault();
     if (!formBarang.sku.trim() || !formBarang.nama.trim()) {
-      toast.error("Kode SKU dan nama barang wajib diisi.");
+      toast.error(
+        L("Kode SKU dan nama barang wajib diisi.", "SKU code and item name are required."),
+      );
       return;
     }
     if (!formBarang.category_id || !formBarang.supplier_id) {
-      toast.error("Kategori dan supplier wajib dipilih.");
+      toast.error(
+        L("Kategori dan supplier wajib dipilih.", "Category and supplier are required."),
+      );
       return;
     }
 
@@ -264,16 +270,27 @@ export default function DataBarang() {
     try {
       if (modalMode === "add") {
         await api.post("/products", payload);
-        toast.success(`Barang ${payload.product_name} berhasil ditambahkan.`);
+        toast.success(
+          L(
+            `Barang ${payload.product_name} berhasil ditambahkan.`,
+            `Item ${payload.product_name} added successfully.`,
+          ),
+        );
       } else if (modalMode === "edit") {
         await api.put(`/products/${formBarang.id}`, payload);
-        toast.success(`Data barang ${payload.sku_code} berhasil diperbarui.`);
+        toast.success(
+          L(
+            `Data barang ${payload.sku_code} berhasil diperbarui.`,
+            `Item ${payload.sku_code} updated successfully.`,
+          ),
+        );
       }
       await refreshInventory();
       handleCloseModal();
     } catch (error) {
       toast.error(
-        error.response?.data?.message || "Gagal menyimpan data barang.",
+        error.response?.data?.message ||
+          L("Gagal menyimpan data barang.", "Failed to save item data."),
       );
     } finally {
       setSaving(false);
@@ -285,21 +302,28 @@ export default function DataBarang() {
     setDeleting(true);
     try {
       await api.delete(`/products/${deleteTarget.id}`);
-      toast.success(`Barang ${deleteTarget.nama} berhasil dihapus.`);
+      toast.success(
+        L(
+          `Barang ${deleteTarget.nama} berhasil dihapus.`,
+          `Item ${deleteTarget.nama} deleted successfully.`,
+        ),
+      );
       setDeleteTarget(null);
       await refreshInventory();
     } catch (error) {
-      toast.error(error.response?.data?.message || "Gagal menghapus barang.");
+      toast.error(
+        error.response?.data?.message ||
+          L("Gagal menghapus barang.", "Failed to delete item."),
+      );
     } finally {
       setDeleting(false);
     }
   };
 
-  // Handler Manajemen Kategori
   const handleAddCategory = async (e) => {
     e.preventDefault();
     if (!newCategoryName.trim()) {
-      toast.error("Nama kategori wajib diisi.");
+      toast.error(L("Nama kategori wajib diisi.", "Category name is required."));
       return;
     }
     setCatLoading(true);
@@ -307,12 +331,18 @@ export default function DataBarang() {
       await api.post("/products/categories", {
         category_name: newCategoryName.trim(),
       });
-      toast.success(`Kategori "${newCategoryName.trim()}" ditambahkan.`);
+      toast.success(
+        L(
+          `Kategori "${newCategoryName.trim()}" ditambahkan.`,
+          `Category "${newCategoryName.trim()}" added.`,
+        ),
+      );
       setNewCategoryName("");
       await reloadCategories();
     } catch (error) {
       toast.error(
-        error.response?.data?.message || "Gagal menambahkan kategori.",
+        error.response?.data?.message ||
+          L("Gagal menambahkan kategori.", "Failed to add category."),
       );
     } finally {
       setCatLoading(false);
@@ -321,7 +351,9 @@ export default function DataBarang() {
 
   const handleSaveCategoryEdit = async (catId) => {
     if (!editingCatName.trim()) {
-      toast.error("Nama kategori tidak boleh kosong.");
+      toast.error(
+        L("Nama kategori tidak boleh kosong.", "Category name cannot be empty."),
+      );
       return;
     }
     setCatLoading(true);
@@ -329,13 +361,14 @@ export default function DataBarang() {
       await api.put(`/products/categories/${catId}`, {
         category_name: editingCatName.trim(),
       });
-      toast.success("Kategori berhasil diperbarui.");
+      toast.success(L("Kategori berhasil diperbarui.", "Category updated."));
       setEditingCatId(null);
       setEditingCatName("");
       await Promise.all([reloadCategories(), refreshInventory()]);
     } catch (error) {
       toast.error(
-        error.response?.data?.message || "Gagal memperbarui kategori.",
+        error.response?.data?.message ||
+          L("Gagal memperbarui kategori.", "Failed to update category."),
       );
     } finally {
       setCatLoading(false);
@@ -346,11 +379,17 @@ export default function DataBarang() {
     setCatLoading(true);
     try {
       await api.delete(`/products/categories/${cat.category_id}`);
-      toast.success(`Kategori "${cat.category_name}" dihapus.`);
+      toast.success(
+        L(
+          `Kategori "${cat.category_name}" dihapus.`,
+          `Category "${cat.category_name}" deleted.`,
+        ),
+      );
       await reloadCategories();
     } catch (error) {
       toast.error(
-        error.response?.data?.message || "Gagal menghapus kategori.",
+        error.response?.data?.message ||
+          L("Gagal menghapus kategori.", "Failed to delete category."),
       );
     } finally {
       setCatLoading(false);
@@ -361,12 +400,17 @@ export default function DataBarang() {
     filteredRows.length === 0 ? 0 : (safePage - 1) * ITEMS_PER_PAGE + 1;
   const endItem = Math.min(safePage * ITEMS_PER_PAGE, filteredRows.length);
 
+  const statusLabel = (key) => {
+    if (key === "critical") return L("Kritis", "Critical");
+    if (key === "warning") return L("Menipis", "Low");
+    return L("Aman", "Safe");
+  };
+
   return (
     <div className="space-y-4">
-      {/* Baris Filter: Pencarian + Tombol Tipe Motor + Aksi */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-full sm:w-64">
+          <div className="relative w-full sm:w-52">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -375,8 +419,11 @@ export default function DataBarang() {
                 setSearchQuery(e.target.value);
                 setCurrentPage(1);
               }}
-              placeholder="Cari SKU, nama, atau supplier..."
-              aria-label="Cari barang atau SKU"
+              placeholder={L(
+                "Cari SKU, nama, atau supplier...",
+                "Search SKU, name, or supplier...",
+              )}
+              aria-label={L("Cari barang atau SKU", "Search item or SKU")}
               className="w-full pl-9 pr-4 py-1.5 rounded-full bg-white border border-slate-200 text-xs sm:text-sm text-slate-700 placeholder-slate-400 shadow-2xs focus:outline-none focus:border-[#FF7A1A] focus:ring-3 focus:ring-[#FF7A1A]/15 transition"
             />
           </div>
@@ -398,7 +445,7 @@ export default function DataBarang() {
                       : "bg-white text-[#04132B] border border-slate-200 hover:bg-slate-50"
                   }`}
                 >
-                  {tipe}
+                  {tipe === "Semua Tipe" ? L("Semua Tipe", "All Types") : tipe}
                 </button>
               );
             })}
@@ -412,7 +459,7 @@ export default function DataBarang() {
             className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-[#04132B] border border-slate-200 font-semibold text-xs sm:text-sm px-4 py-2 rounded-xl shadow-2xs transition cursor-pointer"
           >
             <Tags className="w-4 h-4 text-[#FF7A1A]" />
-            <span>Kelola Kategori</span>
+            <span>{L("Kelola Kategori", "Manage Categories")}</span>
           </button>
 
           <button
@@ -420,70 +467,73 @@ export default function DataBarang() {
             onClick={handleOpenAdd}
             className="inline-flex items-center justify-center bg-[#FF7A1A] hover:bg-[#e5680e] active:scale-[0.99] text-white font-semibold text-xs sm:text-sm px-5 py-2 rounded-xl shadow-xs transition cursor-pointer"
           >
-            + Tambah Barang
+            {L("+ Tambah Barang", "+ Add Item")}
           </button>
         </div>
       </div>
 
-      {/* Baris 1: 4 Kartu Metrik Utama */}
+      {/* 4 Kartu Metrik */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="bg-[#04132B] text-white rounded-2xl p-5 shadow-sm flex flex-col justify-between min-h-[120px]">
           <p className="text-xs font-medium text-slate-200">
-            Total Suku Cadang
+            {L("Total Suku Cadang", "Total Spare Parts")}
           </p>
           <p className="text-3xl font-extrabold tracking-tight my-1.5">
             {summary.totalSku} SKU
           </p>
           <p className="text-xs text-slate-300">
-            {summary.totalUnitLayak} Unit Layak Jual
+            {summary.totalUnitLayak} {L("Unit Layak Jual", "Sellable Units")}
           </p>
         </div>
 
         <div className="bg-[#FF7A1A] text-white rounded-2xl p-5 shadow-sm flex flex-col justify-between min-h-[120px]">
           <p className="text-xs font-medium text-white/95">
-            Stok Kritis & Menipis
+            {L("Stok Kritis & Menipis", "Critical & Low Stock")}
           </p>
           <p className="text-3xl font-extrabold tracking-tight my-1.5">
             {summary.perhatianCount} Item
           </p>
           <p className="text-xs text-white/90">
-            {summary.kritisCount} Kritis • {summary.menipisCount} Menipis
+            {summary.kritisCount} {L("Kritis", "Critical")} •{" "}
+            {summary.menipisCount} {L("Menipis", "Low")}
           </p>
         </div>
 
         <div className="bg-[#DCDFE4] text-[#04132B] rounded-2xl p-5 shadow-sm flex flex-col justify-between min-h-[120px]">
           <p className="text-xs font-medium text-slate-700">
-            Barang Masuk (30 Hari)
+            {L("Barang Masuk (30 Hari)", "Incoming Goods (30 Days)")}
           </p>
           <p className="text-3xl font-extrabold tracking-tight my-1.5">
             {metrics.barangMasuk30d} Unit
           </p>
           <p className="text-xs text-slate-600">
-            {metrics.totalRestockTrx} Transaksi Restock
+            {metrics.totalRestockTrx}{" "}
+            {L("Transaksi Restock", "Restock Transactions")}
           </p>
         </div>
 
         <div className="bg-white text-[#04132B] rounded-2xl p-5 shadow-sm flex flex-col justify-between min-h-[120px]">
           <p className="text-xs font-medium text-slate-700">
-            Barang Keluar (30 Hari)
+            {L("Barang Keluar (30 Hari)", "Outgoing Goods (30 Days)")}
           </p>
           <p className="text-3xl font-extrabold tracking-tight my-1.5">
             {metrics.barangKeluar30d} Unit
           </p>
           <p className="text-xs text-slate-600">
-            {metrics.totalReturnTransaksi} Return Tercatat
+            {metrics.totalReturnTransaksi} {L("Return Tercatat", "Returns Logged")}
           </p>
         </div>
       </div>
 
-      {/* Baris 2: Tabel Data Barang */}
+      {/* Tabel Data Barang */}
       <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70">
         <div className="flex items-center justify-between gap-3 mb-3.5">
           <h2 className="text-sm sm:text-base font-bold text-[#04132B]">
-            Daftar Data Suku Cadang
+            {L("Daftar Data Suku Cadang", "Spare Parts Inventory List")}
           </h2>
           <span className="text-xs text-slate-500">
-            Menampilkan {startItem}–{endItem} dari {filteredRows.length} SKU
+            {L("Menampilkan", "Showing")} {startItem}–{endItem}{" "}
+            {L("dari", "of")} {filteredRows.length} SKU
           </span>
         </div>
 
@@ -491,14 +541,22 @@ export default function DataBarang() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50/90 border-b border-slate-200/70 text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                <th className="py-3 px-4">Kode SKU</th>
-                <th className="py-3 px-4">Nama Barang</th>
-                <th className="py-3 px-4 text-center">Tipe Motor</th>
-                <th className="py-3 px-4">Supplier</th>
-                <th className="py-3 px-4 text-center">Stok Layak</th>
-                <th className="py-3 px-4 text-center">Stok Rusak</th>
-                <th className="py-3 px-4 text-center">Batas Min</th>
-                <th className="py-3 px-4 text-center">Aksi</th>
+                <th className="py-3 px-4">{L("Kode SKU", "SKU Code")}</th>
+                <th className="py-3 px-4">{L("Nama Barang", "Item Name")}</th>
+                <th className="py-3 px-4 text-center">
+                  {L("Tipe Motor", "Vehicle Type")}
+                </th>
+                <th className="py-3 px-4">{L("Supplier", "Supplier")}</th>
+                <th className="py-3 px-4 text-center">
+                  {L("Stok Layak", "Ready Stock")}
+                </th>
+                <th className="py-3 px-4 text-center">
+                  {L("Stok Rusak", "Damaged")}
+                </th>
+                <th className="py-3 px-4 text-center">
+                  {L("Batas Min", "Min Limit")}
+                </th>
+                <th className="py-3 px-4 text-center">{L("Aksi", "Action")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs sm:text-sm text-slate-700">
@@ -508,7 +566,10 @@ export default function DataBarang() {
                     colSpan={8}
                     className="py-8 text-center text-xs sm:text-sm text-slate-500"
                   >
-                    Tidak ada data barang yang cocok dengan filter saat ini.
+                    {L(
+                      "Tidak ada data barang yang cocok dengan filter saat ini.",
+                      "No items match the current filter.",
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -554,7 +615,7 @@ export default function DataBarang() {
                           <span
                             className={`px-2 py-0.2 rounded-full text-[10px] font-bold ${stokStatus.badgeClass}`}
                           >
-                            {stokStatus.label}
+                            {statusLabel(stokStatus.key)}
                           </span>
                         </div>
                       </td>
@@ -582,17 +643,16 @@ export default function DataBarang() {
                             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-orange-50 hover:bg-[#FF7A1A] text-[#d9620c] hover:text-white font-semibold text-xs transition cursor-pointer"
                           >
                             <Pencil className="w-3 h-3" />
-                            <span>Edit</span>
+                            <span>{L("Edit", "Edit")}</span>
                           </button>
                           {isAdmin && (
                             <button
                               type="button"
                               onClick={() => setDeleteTarget(row)}
                               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-600 text-red-600 hover:text-white font-semibold text-xs transition cursor-pointer"
-                              title="Hapus Barang (Admin Utama)"
                             >
                               <Trash2 className="w-3 h-3" />
-                              <span>Hapus</span>
+                              <span>{L("Hapus", "Delete")}</span>
                             </button>
                           )}
                         </div>
@@ -605,12 +665,13 @@ export default function DataBarang() {
           </table>
         </div>
 
-        {/* Pagination */}
         {totalPages > 1 && (
           <div className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600">
             <span>
-              Halaman <strong className="text-[#04132B]">{safePage}</strong>{" "}
-              dari <strong className="text-[#04132B]">{totalPages}</strong>
+              {L("Halaman", "Page")}{" "}
+              <strong className="text-[#04132B]">{safePage}</strong>{" "}
+              {L("dari", "of")}{" "}
+              <strong className="text-[#04132B]">{totalPages}</strong>
             </span>
 
             <div className="flex items-center gap-1.5">
@@ -621,7 +682,7 @@ export default function DataBarang() {
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer font-semibold"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
-                <span>Sebelumnya</span>
+                <span>{L("Sebelumnya", "Previous")}</span>
               </button>
 
               {Array.from({ length: totalPages }, (_, idx) => idx + 1).map(
@@ -649,7 +710,7 @@ export default function DataBarang() {
                 }
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer font-semibold"
               >
-                <span>Berikutnya</span>
+                <span>{L("Berikutnya", "Next")}</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -671,19 +732,21 @@ export default function DataBarang() {
               <div>
                 <h3 className="text-base font-bold text-[#04132B]">
                   {modalMode === "add"
-                    ? "Tambah Barang Baru"
-                    : `Edit Barang (${formBarang.sku})`}
+                    ? L("Tambah Barang Baru", "Add New Item")
+                    : `${L("Edit Barang", "Edit Item")} (${formBarang.sku})`}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Lengkapi detail suku cadang, kategori, supplier, harga, dan
-                  stok
+                  {L(
+                    "Lengkapi detail suku cadang, kategori, supplier, harga, dan stok",
+                    "Fill in spare part details, category, supplier, price, and stock",
+                  )}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={handleCloseModal}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-                aria-label="Tutup Modal"
+                aria-label="Close"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -696,7 +759,7 @@ export default function DataBarang() {
               <div className="grid grid-cols-3 gap-2.5">
                 <div>
                   <label className="block font-semibold text-[#04132B] mb-1">
-                    Kode SKU
+                    {L("Kode SKU", "SKU Code")}
                   </label>
                   <input
                     type="text"
@@ -710,11 +773,10 @@ export default function DataBarang() {
                 </div>
                 <div className="col-span-2">
                   <label className="block font-semibold text-[#04132B] mb-1">
-                    Nama Barang
+                    {L("Nama Barang", "Item Name")}
                   </label>
                   <input
                     type="text"
-                    placeholder="Contoh: Kampas Rem Depan Vario"
                     value={formBarang.nama}
                     onChange={(e) =>
                       setFormBarang({ ...formBarang, nama: e.target.value })
@@ -727,7 +789,7 @@ export default function DataBarang() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-[#04132B] mb-1">
-                    Kategori
+                    {L("Kategori", "Category")}
                   </label>
                   <select
                     value={formBarang.category_id}
@@ -739,7 +801,9 @@ export default function DataBarang() {
                     }
                     className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-slate-800 bg-white focus:outline-none focus:border-[#FF7A1A]"
                   >
-                    <option value="">-- Pilih Kategori --</option>
+                    <option value="">
+                      {L("-- Pilih Kategori --", "-- Select Category --")}
+                    </option>
                     {categories.map((cat) => (
                       <option key={cat.category_id} value={cat.category_id}>
                         {cat.category_name}
@@ -750,7 +814,7 @@ export default function DataBarang() {
 
                 <div>
                   <label className="block font-semibold text-[#04132B] mb-1">
-                    Supplier
+                    {L("Supplier", "Supplier")}
                   </label>
                   <select
                     value={formBarang.supplier_id}
@@ -762,7 +826,9 @@ export default function DataBarang() {
                     }
                     className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-slate-800 bg-white focus:outline-none focus:border-[#FF7A1A]"
                   >
-                    <option value="">-- Pilih Supplier --</option>
+                    <option value="">
+                      {L("-- Pilih Supplier --", "-- Select Supplier --")}
+                    </option>
                     {suppliers.map((sup) => (
                       <option key={sup.supplier_id} value={sup.supplier_id}>
                         {sup.supplier_name}
@@ -775,12 +841,11 @@ export default function DataBarang() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
                   <label className="block font-semibold text-[#04132B] mb-1">
-                    Tipe Motor / Alat
+                    {L("Tipe Motor / Alat", "Vehicle / Tool Type")}
                   </label>
                   <input
                     type="text"
                     list="tipe-motor-options"
-                    placeholder="Pilih / ketik tipe baru"
                     value={formBarang.tipeMotor}
                     onChange={(e) =>
                       setFormBarang({
@@ -799,11 +864,10 @@ export default function DataBarang() {
 
                 <div>
                   <label className="block font-semibold text-[#04132B] mb-1">
-                    Motor Kompatibel
+                    {L("Motor Kompatibel", "Compatible Bike")}
                   </label>
                   <input
                     type="text"
-                    placeholder="Vario 125/150"
                     value={formBarang.motorKompatibel}
                     onChange={(e) =>
                       setFormBarang({
@@ -817,11 +881,10 @@ export default function DataBarang() {
 
                 <div>
                   <label className="block font-semibold text-[#04132B] mb-1">
-                    Satuan
+                    {L("Satuan", "Unit")}
                   </label>
                   <input
                     type="text"
-                    placeholder="Pcs / Set / Btl"
                     value={formBarang.satuan}
                     onChange={(e) =>
                       setFormBarang({ ...formBarang, satuan: e.target.value })
@@ -834,7 +897,7 @@ export default function DataBarang() {
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label className="block font-semibold text-[#04132B] mb-1">
-                    Harga Beli (Rp)
+                    {L("Harga Beli (Rp)", "Purchase Price (Rp)")}
                   </label>
                   <input
                     type="number"
@@ -851,7 +914,7 @@ export default function DataBarang() {
                 </div>
                 <div>
                   <label className="block font-semibold text-[#04132B] mb-1">
-                    Harga Jual (Rp)
+                    {L("Harga Jual (Rp)", "Selling Price (Rp)")}
                   </label>
                   <input
                     type="number"
@@ -871,7 +934,7 @@ export default function DataBarang() {
               <div className="grid grid-cols-3 gap-2.5">
                 <div>
                   <label className="block font-semibold text-[#04132B] mb-1">
-                    Stok Layak
+                    {L("Stok Layak", "Ready Stock")}
                   </label>
                   <input
                     type="number"
@@ -888,7 +951,7 @@ export default function DataBarang() {
                 </div>
                 <div>
                   <label className="block font-semibold text-[#04132B] mb-1">
-                    Stok Rusak
+                    {L("Stok Rusak", "Damaged Stock")}
                   </label>
                   <input
                     type="number"
@@ -905,7 +968,7 @@ export default function DataBarang() {
                 </div>
                 <div>
                   <label className="block font-semibold text-[#04132B] mb-1">
-                    Batas Min
+                    {L("Batas Min", "Min Limit")}
                   </label>
                   <input
                     type="number"
@@ -928,7 +991,7 @@ export default function DataBarang() {
                   onClick={handleCloseModal}
                   className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-semibold text-xs hover:bg-slate-50 cursor-pointer"
                 >
-                  Batal
+                  {L("Batal", "Cancel")}
                 </button>
                 <button
                   type="submit"
@@ -936,10 +999,10 @@ export default function DataBarang() {
                   className="px-4 py-2 rounded-xl bg-[#FF7A1A] hover:bg-[#e5680e] text-white font-semibold text-xs cursor-pointer disabled:opacity-60"
                 >
                   {saving
-                    ? "Menyimpan..."
+                    ? L("Menyimpan...", "Saving...")
                     : modalMode === "add"
-                      ? "Simpan Barang"
-                      : "Simpan Perubahan"}
+                      ? L("Simpan Barang", "Save Item")
+                      : L("Simpan Perubahan", "Save Changes")}
                 </button>
               </div>
             </form>
@@ -963,10 +1026,13 @@ export default function DataBarang() {
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
                 <h3 className="text-base font-bold text-[#04132B]">
-                  Kelola Kategori Barang
+                  {L("Kelola Kategori Barang", "Manage Item Categories")}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Tambah, ubah nama, atau hapus kategori suku cadang
+                  {L(
+                    "Tambah, ubah nama, atau hapus kategori suku cadang",
+                    "Add, rename, or delete spare part categories",
+                  )}
                 </p>
               </div>
               <button
@@ -976,7 +1042,6 @@ export default function DataBarang() {
                   setEditingCatId(null);
                 }}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-                aria-label="Tutup Modal Kategori"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -985,7 +1050,7 @@ export default function DataBarang() {
             <form onSubmit={handleAddCategory} className="mt-4 flex gap-2">
               <input
                 type="text"
-                placeholder="Nama kategori baru..."
+                placeholder={L("Nama kategori baru...", "New category name...")}
                 value={newCategoryName}
                 onChange={(e) => setNewCategoryName(e.target.value)}
                 className="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-[#FF7A1A]"
@@ -995,14 +1060,14 @@ export default function DataBarang() {
                 disabled={catLoading}
                 className="px-4 py-2 rounded-xl bg-[#FF7A1A] hover:bg-[#e5680e] text-white font-semibold text-xs cursor-pointer disabled:opacity-60"
               >
-                Tambah
+                {L("Tambah", "Add")}
               </button>
             </form>
 
             <div className="mt-4 max-h-64 overflow-y-auto divide-y divide-slate-100 border border-slate-200/70 rounded-xl">
               {categories.length === 0 ? (
                 <p className="py-6 text-center text-xs text-slate-500">
-                  Belum ada kategori.
+                  {L("Belum ada kategori.", "No categories yet.")}
                 </p>
               ) : (
                 categories.map((cat) => (
@@ -1033,7 +1098,6 @@ export default function DataBarang() {
                               handleSaveCategoryEdit(cat.category_id)
                             }
                             className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white cursor-pointer"
-                            title="Simpan"
                           >
                             <Check className="w-3.5 h-3.5" />
                           </button>
@@ -1044,7 +1108,6 @@ export default function DataBarang() {
                               setEditingCatName("");
                             }}
                             className="p-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer"
-                            title="Batal"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
@@ -1058,7 +1121,6 @@ export default function DataBarang() {
                               setEditingCatName(cat.category_name);
                             }}
                             className="p-1.5 rounded-lg bg-orange-50 text-[#d9620c] hover:bg-[#FF7A1A] hover:text-white cursor-pointer"
-                            title="Edit Kategori"
                           >
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
@@ -1068,7 +1130,6 @@ export default function DataBarang() {
                               disabled={catLoading}
                               onClick={() => handleDeleteCategory(cat)}
                               className="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-600 hover:text-white cursor-pointer"
-                              title="Hapus Kategori"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -1099,17 +1160,21 @@ export default function DataBarang() {
             </div>
 
             <h3 className="text-base font-bold text-[#04132B]">
-              Hapus Data Barang?
+              {L("Hapus Data Barang?", "Delete Item Data?")}
             </h3>
             <p className="text-xs sm:text-sm text-slate-600 mt-1.5 leading-relaxed">
-              Anda akan menghapus{" "}
+              {L("Anda akan menghapus", "You are about to delete")}{" "}
               <span className="font-bold text-[#04132B]">
                 {deleteTarget.nama}
               </span>{" "}
               <span className="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-[11px] font-bold text-[#04132B]">
                 {deleteTarget.sku}
               </span>
-              . Tindakan ini tidak dapat dibatalkan.
+              .{" "}
+              {L(
+                "Tindakan ini tidak dapat dibatalkan.",
+                "This action cannot be undone.",
+              )}
             </p>
 
             <div className="mt-5 flex items-center justify-center gap-2.5">
@@ -1119,7 +1184,7 @@ export default function DataBarang() {
                 onClick={() => setDeleteTarget(null)}
                 className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-semibold text-xs hover:bg-slate-50 transition cursor-pointer disabled:opacity-60"
               >
-                Batal
+                {L("Batal", "Cancel")}
               </button>
               <button
                 type="button"
@@ -1127,7 +1192,9 @@ export default function DataBarang() {
                 onClick={handleConfirmDelete}
                 className="flex-1 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-xs shadow-xs transition cursor-pointer disabled:opacity-60"
               >
-                {deleting ? "Menghapus..." : "Ya, Hapus"}
+                {deleting
+                  ? L("Menghapus...", "Deleting...")
+                  : L("Ya, Hapus", "Yes, Delete")}
               </button>
             </div>
           </div>

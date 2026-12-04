@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
 import { useInventory } from "../context/useInventory";
+import { useSettings } from "../context/useSettings";
 
 const wilayahFilters = ["Semua Wilayah", "Lokal", "Luar Daerah"];
 const ITEMS_PER_PAGE = 10;
@@ -44,6 +45,8 @@ const mapSupplierRow = (s) => ({
 export default function DataSupplier() {
   const { user } = useAuth();
   const { refreshInventory } = useInventory();
+  const { isEnglish } = useSettings();
+  const L = (id, en) => (isEnglish ? en : id);
   const isAdmin = user?.role === "admin";
 
   const [supplierRows, setSupplierRows] = useState([]);
@@ -51,7 +54,7 @@ export default function DataSupplier() {
   const [selectedWilayah, setSelectedWilayah] = useState("Semua Wilayah");
   const [currentPage, setCurrentPage] = useState(1);
 
-  const [modalMode, setModalMode] = useState(null); // "add" | "edit" | null
+  const [modalMode, setModalMode] = useState(null);
   const [formSupplier, setFormSupplier] = useState(emptySupplierForm);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -63,7 +66,8 @@ export default function DataSupplier() {
       setSupplierRows((data?.data || []).map(mapSupplierRow));
     } catch (error) {
       toast.error(
-        error.response?.data?.message || "Gagal memuat data supplier.",
+        error.response?.data?.message ||
+          L("Gagal memuat data supplier.", "Failed to load suppliers."),
       );
     }
   };
@@ -174,7 +178,12 @@ export default function DataSupplier() {
   const handleSubmitSupplier = async (e) => {
     e.preventDefault();
     if (!formSupplier.nama.trim() || !formSupplier.itemUtama.trim()) {
-      toast.error("Nama supplier dan item utama wajib diisi.");
+      toast.error(
+        L(
+          "Nama supplier dan item utama wajib diisi.",
+          "Supplier name and main items are required.",
+        ),
+      );
       return;
     }
 
@@ -193,11 +202,19 @@ export default function DataSupplier() {
     try {
       if (modalMode === "add") {
         await api.post("/suppliers", payload);
-        toast.success(`Supplier ${payload.supplier_name} berhasil ditambahkan.`);
+        toast.success(
+          L(
+            `Supplier ${payload.supplier_name} berhasil ditambahkan.`,
+            `Supplier ${payload.supplier_name} added successfully.`,
+          ),
+        );
       } else if (modalMode === "edit") {
         await api.put(`/suppliers/${formSupplier.id}`, payload);
         toast.success(
-          `Data supplier ${payload.supplier_code} berhasil diperbarui.`,
+          L(
+            `Data supplier ${payload.supplier_code} berhasil diperbarui.`,
+            `Supplier ${payload.supplier_code} updated successfully.`,
+          ),
         );
       }
 
@@ -205,7 +222,8 @@ export default function DataSupplier() {
       handleCloseModal();
     } catch (error) {
       toast.error(
-        error.response?.data?.message || "Gagal menyimpan data supplier.",
+        error.response?.data?.message ||
+          L("Gagal menyimpan data supplier.", "Failed to save supplier."),
       );
     } finally {
       setSaving(false);
@@ -217,12 +235,18 @@ export default function DataSupplier() {
     setDeleting(true);
     try {
       await api.delete(`/suppliers/${deleteTarget.id}`);
-      toast.success(`Supplier ${deleteTarget.nama} berhasil dihapus.`);
+      toast.success(
+        L(
+          `Supplier ${deleteTarget.nama} berhasil dihapus.`,
+          `Supplier ${deleteTarget.nama} deleted successfully.`,
+        ),
+      );
       setDeleteTarget(null);
       await Promise.all([reloadSuppliers(), refreshInventory()]);
     } catch (error) {
       toast.error(
-        error.response?.data?.message || "Gagal menghapus supplier.",
+        error.response?.data?.message ||
+          L("Gagal menghapus supplier.", "Failed to delete supplier."),
       );
     } finally {
       setDeleting(false);
@@ -233,9 +257,14 @@ export default function DataSupplier() {
     filteredRows.length === 0 ? 0 : (safePage - 1) * ITEMS_PER_PAGE + 1;
   const endItem = Math.min(safePage * ITEMS_PER_PAGE, filteredRows.length);
 
+  const labelWilayah = (w) => {
+    if (w === "Semua Wilayah") return L("Semua Wilayah", "All Regions");
+    if (w === "Lokal") return L("Lokal", "Local");
+    return L("Luar Daerah", "Outside Region");
+  };
+
   return (
     <div className="space-y-4">
-      {/* Baris Filter: Search + Filter Wilayah + Tombol Tambah Supplier */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-52 sm:w-56">
@@ -247,8 +276,10 @@ export default function DataSupplier() {
                 setSearchQuery(e.target.value);
                 setCurrentPage(1);
               }}
-              placeholder="Cari supplier, PIC, atau item..."
-              aria-label="Cari supplier"
+              placeholder={L(
+                "Cari supplier, PIC, atau item...",
+                "Search supplier, PIC, or item...",
+              )}
               className="w-full pl-9 pr-4 py-1.5 rounded-full bg-white border border-slate-200 text-xs sm:text-sm text-slate-700 placeholder-slate-400 shadow-2xs focus:outline-none focus:border-[#FF7A1A] focus:ring-3 focus:ring-[#FF7A1A]/15 transition"
             />
           </div>
@@ -269,7 +300,7 @@ export default function DataSupplier() {
                     : "bg-white text-[#04132B] border border-slate-200 hover:bg-slate-50"
                 }`}
               >
-                {wilayah}
+                {labelWilayah(wilayah)}
               </button>
             );
           })}
@@ -280,57 +311,77 @@ export default function DataSupplier() {
           onClick={handleOpenAdd}
           className="inline-flex items-center justify-center bg-[#FF7A1A] hover:bg-[#e5680e] active:scale-[0.99] text-white font-semibold text-xs sm:text-sm px-5 py-2 rounded-xl shadow-xs transition cursor-pointer self-start md:self-auto"
         >
-          + Tambah Supplier
+          {L("+ Tambah Supplier", "+ Add Supplier")}
         </button>
       </div>
 
-      {/* Baris 1: 4 Kartu Ringkasan Supplier */}
+      {/* 4 Kartu Ringkasan */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="bg-[#04132B] text-white rounded-2xl p-5 shadow-sm flex flex-col justify-between min-h-[124px]">
-          <p className="text-xs font-semibold text-slate-200">Total Pemasok</p>
+          <p className="text-xs font-semibold text-slate-200">
+            {L("Total Pemasok", "Total Suppliers")}
+          </p>
           <p className="text-2xl sm:text-3xl font-extrabold tracking-tight my-1.5">
             {supplierRows.length} Supplier
           </p>
-          <p className="text-xs text-slate-300">Aktif & terverifikasi</p>
+          <p className="text-xs text-slate-300">
+            {L("Aktif & terverifikasi", "Active & verified")}
+          </p>
         </div>
 
         <div className="bg-[#FF7A1A] text-white rounded-2xl p-5 shadow-sm flex flex-col justify-between min-h-[124px]">
-          <p className="text-xs font-semibold text-white/95">Pesanan Aktif</p>
+          <p className="text-xs font-semibold text-white/95">
+            {L("Pesanan Aktif", "Total Deliveries")}
+          </p>
           <p className="text-2xl sm:text-3xl font-extrabold tracking-tight my-1.5">
-            {supplierSummary.totalPengiriman} Pengiriman
+            {supplierSummary.totalPengiriman}{" "}
+            {L("Pengiriman", "Orders")}
           </p>
           <div className="flex items-center gap-4 text-xs text-white/95">
-            <span>{supplierSummary.lokalCount} Lokal</span>
-            <span>{supplierSummary.luarDaerahCount} Luar Daerah</span>
+            <span>
+              {supplierSummary.lokalCount} {L("Lokal", "Local")}
+            </span>
+            <span>
+              {supplierSummary.luarDaerahCount}{" "}
+              {L("Luar Daerah", "Outside")}
+            </span>
           </div>
         </div>
 
         <div className="bg-[#DCDFE4] text-[#04132B] rounded-2xl p-5 shadow-sm flex flex-col justify-between min-h-[124px]">
-          <p className="text-xs font-semibold text-slate-800">Supplier Lokal</p>
+          <p className="text-xs font-semibold text-slate-800">
+            {L("Supplier Lokal", "Local Suppliers")}
+          </p>
           <p className="text-2xl sm:text-3xl font-extrabold tracking-tight my-1.5">
             {supplierSummary.lokalCount} Supplier
           </p>
-          <p className="text-xs text-slate-700">Area Padang & sekitarnya</p>
+          <p className="text-xs text-slate-700">
+            {L("Area Padang & sekitarnya", "Padang & nearby area")}
+          </p>
         </div>
 
         <div className="bg-white text-[#04132B] rounded-2xl p-5 shadow-sm border border-slate-200/70 flex flex-col justify-between min-h-[124px]">
-          <p className="text-xs font-semibold text-slate-800">Mitra Utama</p>
+          <p className="text-xs font-semibold text-slate-800">
+            {L("Mitra Utama", "Key Partners")}
+          </p>
           <p className="text-2xl sm:text-3xl font-extrabold tracking-tight my-1.5">
             {supplierSummary.mitraAktifCount} Supplier
           </p>
-          <p className="text-xs text-slate-600">Memiliki riwayat restock</p>
+          <p className="text-xs text-slate-600">
+            {L("Memiliki riwayat restock", "With restock history")}
+          </p>
         </div>
       </div>
 
-      {/* Baris 2: Tabel Daftar Mitra Supplier */}
+      {/* Tabel Daftar Mitra Supplier */}
       <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70">
         <div className="flex items-center justify-between gap-3 mb-3.5">
           <h2 className="text-sm sm:text-base font-bold text-[#04132B]">
-            Daftar Mitra Supplier (Pemasok)
+            {L("Daftar Mitra Supplier (Pemasok)", "Supplier Partners List")}
           </h2>
           <span className="text-xs text-slate-500">
-            Menampilkan {startItem}–{endItem} dari {filteredRows.length}{" "}
-            supplier
+            {L("Menampilkan", "Showing")} {startItem}–{endItem}{" "}
+            {L("dari", "of")} {filteredRows.length} supplier
           </span>
         </div>
 
@@ -338,13 +389,21 @@ export default function DataSupplier() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50/90 border-b border-slate-200/70 text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                <th className="py-3 px-4">Kode Spl</th>
-                <th className="py-3 px-4">Nama Supplier</th>
-                <th className="py-3 px-4">Contact Person</th>
-                <th className="py-3 px-4">Kontak & Email</th>
-                <th className="py-3 px-4">Alamat Lengkap</th>
-                <th className="py-3 px-4">Item Utama</th>
-                <th className="py-3 px-4 text-center">Aksi</th>
+                <th className="py-3 px-4">{L("Kode Spl", "Code")}</th>
+                <th className="py-3 px-4">
+                  {L("Nama Supplier", "Supplier Name")}
+                </th>
+                <th className="py-3 px-4">
+                  {L("Contact Person", "Contact Person")}
+                </th>
+                <th className="py-3 px-4">
+                  {L("Kontak & Email", "Phone & Email")}
+                </th>
+                <th className="py-3 px-4">
+                  {L("Alamat Lengkap", "Full Address")}
+                </th>
+                <th className="py-3 px-4">{L("Item Utama", "Main Items")}</th>
+                <th className="py-3 px-4 text-center">{L("Aksi", "Action")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs sm:text-sm text-slate-700">
@@ -354,7 +413,10 @@ export default function DataSupplier() {
                     colSpan={7}
                     className="py-8 text-center text-xs sm:text-sm text-slate-500"
                   >
-                    Tidak ada data supplier yang sesuai dengan filter saat ini.
+                    {L(
+                      "Tidak ada data supplier yang sesuai dengan filter saat ini.",
+                      "No suppliers match the current filter.",
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -399,17 +461,16 @@ export default function DataSupplier() {
                           className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-orange-50 hover:bg-[#FF7A1A] text-[#d9620c] hover:text-white font-semibold text-xs transition cursor-pointer"
                         >
                           <Pencil className="w-3 h-3" />
-                          <span>Edit</span>
+                          <span>{L("Edit", "Edit")}</span>
                         </button>
                         {isAdmin && (
                           <button
                             type="button"
                             onClick={() => setDeleteTarget(row)}
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-600 text-red-600 hover:text-white font-semibold text-xs transition cursor-pointer"
-                            title="Hapus Supplier (Admin Utama)"
                           >
                             <Trash2 className="w-3 h-3" />
-                            <span>Hapus</span>
+                            <span>{L("Hapus", "Delete")}</span>
                           </button>
                         )}
                       </div>
@@ -421,12 +482,13 @@ export default function DataSupplier() {
           </table>
         </div>
 
-        {/* Pagination */}
         {totalPages > 1 && (
           <div className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600">
             <span>
-              Halaman <strong className="text-[#04132B]">{safePage}</strong>{" "}
-              dari <strong className="text-[#04132B]">{totalPages}</strong>
+              {L("Halaman", "Page")}{" "}
+              <strong className="text-[#04132B]">{safePage}</strong>{" "}
+              {L("dari", "of")}{" "}
+              <strong className="text-[#04132B]">{totalPages}</strong>
             </span>
 
             <div className="flex items-center gap-1.5">
@@ -437,7 +499,7 @@ export default function DataSupplier() {
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer font-semibold"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
-                <span>Sebelumnya</span>
+                <span>{L("Sebelumnya", "Previous")}</span>
               </button>
 
               {Array.from({ length: totalPages }, (_, idx) => idx + 1).map(
@@ -465,7 +527,7 @@ export default function DataSupplier() {
                 }
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer font-semibold"
               >
-                <span>Berikutnya</span>
+                <span>{L("Berikutnya", "Next")}</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -487,19 +549,20 @@ export default function DataSupplier() {
               <div>
                 <h3 className="text-base font-bold text-[#04132B]">
                   {modalMode === "add"
-                    ? "Tambah Supplier Baru"
-                    : `Edit Supplier (${formSupplier.kode})`}
+                    ? L("Tambah Supplier Baru", "Add New Supplier")
+                    : `${L("Edit Supplier", "Edit Supplier")} (${formSupplier.kode})`}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Lengkapi identitas supplier, contact person, alamat detail, dan
-                  item utama
+                  {L(
+                    "Lengkapi identitas supplier, contact person, alamat detail, dan item utama",
+                    "Complete supplier identity, contact person, full address, and main items",
+                  )}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={handleCloseModal}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-                aria-label="Tutup Modal"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -512,7 +575,7 @@ export default function DataSupplier() {
               <div className="grid grid-cols-3 gap-2.5">
                 <div>
                   <label className="block font-medium text-slate-700 mb-1">
-                    Kode Spl
+                    {L("Kode Spl", "Code")}
                   </label>
                   <input
                     type="text"
@@ -525,11 +588,10 @@ export default function DataSupplier() {
                 </div>
                 <div className="col-span-2">
                   <label className="block font-medium text-slate-700 mb-1">
-                    Nama Supplier
+                    {L("Nama Supplier", "Supplier Name")}
                   </label>
                   <input
                     type="text"
-                    placeholder="Contoh: CV Sukses Jaya"
                     value={formSupplier.nama}
                     onChange={(e) =>
                       setFormSupplier({ ...formSupplier, nama: e.target.value })
@@ -546,7 +608,6 @@ export default function DataSupplier() {
                   </label>
                   <input
                     type="text"
-                    placeholder="Contoh: Bpk. Hendra"
                     value={formSupplier.contactPerson}
                     onChange={(e) =>
                       setFormSupplier({
@@ -559,11 +620,10 @@ export default function DataSupplier() {
                 </div>
                 <div>
                   <label className="block font-medium text-slate-700 mb-1">
-                    No. HP / WhatsApp
+                    {L("No. HP / WhatsApp", "Phone / WhatsApp")}
                   </label>
                   <input
                     type="text"
-                    placeholder="0812-3456-7890"
                     value={formSupplier.kontak}
                     onChange={(e) =>
                       setFormSupplier({
@@ -579,11 +639,10 @@ export default function DataSupplier() {
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label className="block font-medium text-slate-700 mb-1">
-                    Email Supplier (Opsional)
+                    {L("Email Supplier (Opsional)", "Supplier Email (Optional)")}
                   </label>
                   <input
                     type="email"
-                    placeholder="sales@supplier.co.id"
                     value={formSupplier.email}
                     onChange={(e) =>
                       setFormSupplier({
@@ -596,7 +655,7 @@ export default function DataSupplier() {
                 </div>
                 <div>
                   <label className="block font-medium text-slate-700 mb-1">
-                    Wilayah
+                    {L("Wilayah", "Region")}
                   </label>
                   <select
                     value={formSupplier.wilayah}
@@ -608,19 +667,20 @@ export default function DataSupplier() {
                     }
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 text-slate-800 bg-white focus:outline-none focus:border-[#FF7A1A]"
                   >
-                    <option value="Lokal">Lokal</option>
-                    <option value="Luar_Daerah">Luar Daerah</option>
+                    <option value="Lokal">{L("Lokal", "Local")}</option>
+                    <option value="Luar_Daerah">
+                      {L("Luar Daerah", "Outside Region")}
+                    </option>
                   </select>
                 </div>
               </div>
 
               <div>
                 <label className="block font-medium text-slate-700 mb-1">
-                  Alamat Lengkap
+                  {L("Alamat Lengkap", "Full Address")}
                 </label>
                 <textarea
                   rows={2}
-                  placeholder="Contoh: Jl. Khatib Sulaiman No. 45, Kec. Padang Utara, Kota Padang"
                   value={formSupplier.alamat}
                   onChange={(e) =>
                     setFormSupplier({
@@ -634,11 +694,10 @@ export default function DataSupplier() {
 
               <div>
                 <label className="block font-medium text-slate-700 mb-1">
-                  Item Utama
+                  {L("Item Utama", "Main Items")}
                 </label>
                 <input
                   type="text"
-                  placeholder="Contoh: Kampas Rem, Busi"
                   value={formSupplier.itemUtama}
                   onChange={(e) =>
                     setFormSupplier({
@@ -656,7 +715,7 @@ export default function DataSupplier() {
                   onClick={handleCloseModal}
                   className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-semibold text-xs hover:bg-slate-50 cursor-pointer"
                 >
-                  Batal
+                  {L("Batal", "Cancel")}
                 </button>
                 <button
                   type="submit"
@@ -664,10 +723,10 @@ export default function DataSupplier() {
                   className="px-4 py-2 rounded-xl bg-[#FF7A1A] hover:bg-[#e5680e] text-white font-semibold text-xs cursor-pointer disabled:opacity-60"
                 >
                   {saving
-                    ? "Menyimpan..."
+                    ? L("Menyimpan...", "Saving...")
                     : modalMode === "add"
-                      ? "Simpan Supplier"
-                      : "Simpan Perubahan"}
+                      ? L("Simpan Supplier", "Save Supplier")
+                      : L("Simpan Perubahan", "Save Changes")}
                 </button>
               </div>
             </form>
@@ -690,17 +749,21 @@ export default function DataSupplier() {
             </div>
 
             <h3 className="text-base font-bold text-[#04132B]">
-              Hapus Data Supplier?
+              {L("Hapus Data Supplier?", "Delete Supplier?")}
             </h3>
             <p className="text-xs sm:text-sm text-slate-600 mt-1.5 leading-relaxed">
-              Anda akan menghapus{" "}
+              {L("Anda akan menghapus", "You are about to delete")}{" "}
               <span className="font-bold text-[#04132B]">
                 {deleteTarget.nama}
               </span>{" "}
               <span className="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-[11px] font-bold text-[#04132B]">
                 {deleteTarget.kode}
               </span>
-              . Tindakan ini tidak dapat dibatalkan.
+              .{" "}
+              {L(
+                "Tindakan ini tidak dapat dibatalkan.",
+                "This action cannot be undone.",
+              )}
             </p>
 
             <div className="mt-5 flex items-center justify-center gap-2.5">
@@ -710,7 +773,7 @@ export default function DataSupplier() {
                 onClick={() => setDeleteTarget(null)}
                 className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-semibold text-xs hover:bg-slate-50 transition cursor-pointer disabled:opacity-60"
               >
-                Batal
+                {L("Batal", "Cancel")}
               </button>
               <button
                 type="button"
@@ -718,7 +781,9 @@ export default function DataSupplier() {
                 onClick={handleConfirmDelete}
                 className="flex-1 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-xs shadow-xs transition cursor-pointer disabled:opacity-60"
               >
-                {deleting ? "Menghapus..." : "Ya, Hapus"}
+                {deleting
+                  ? L("Menghapus...", "Deleting...")
+                  : L("Ya, Hapus", "Yes, Delete")}
               </button>
             </div>
           </div>

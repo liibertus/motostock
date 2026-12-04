@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
 import { useInventory } from "../context/useInventory";
+import { useSettings } from "../context/useSettings";
 import { formatTanggalWib, getTodayWib } from "../utils/dateWib";
 
 const ITEMS_PER_PAGE = 10;
@@ -24,6 +25,10 @@ export default function TransaksiPembelian() {
   const prefill = location.state || {};
   const { user } = useAuth();
   const { barangList, refreshInventory } = useInventory();
+  const { settings } = useSettings();
+
+  const isEnglish = settings?.system_language?.startsWith("English");
+  const L = (id, en) => (isEnglish ? en : id);
 
   const [suppliers, setSuppliers] = useState([]);
   const [selectedSku, setSelectedSku] = useState(prefill.prefillSku || "");
@@ -37,56 +42,20 @@ export default function TransaksiPembelian() {
   });
   const [catatan, setCatatan] = useState("Restock barang dari supplier");
 
-  const [transaksiRows, setTransaksiRows] = useState([]);
-  const [previewList, setPreviewList] = useState([]);
+  const [rawPurchases, setRawPurchases] = useState([]);
   const [activeBukti, setActiveBukti] = useState(null);
   const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
 
-  const mapPurchases = (purchases = []) => {
-    const masukRows = purchases.map((p) => {
-      const firstDetail = p.purchase_details?.[0];
-      const totalQty = (p.purchase_details || []).reduce(
-        (sum, d) => sum + Number(d.quantity_in || 0),
-        0,
-      );
-      const satuan = firstDetail?.products?.unit || "Unit";
-      const sku = firstDetail?.products?.sku_code || "-";
-      const namaItem =
-        p.purchase_details?.length > 1
-          ? `${firstDetail?.products?.product_name} (+${p.purchase_details.length - 1} lainnya)`
-          : firstDetail?.products?.product_name || "-";
-
-      return {
-        id: `in-${p.purchase_id}`,
-        noReferensi: p.po_number,
-        jenis: "Masuk",
-        tanggal: formatTanggalWib(p.purchase_date, true),
-        itemQty: namaItem,
-        detailItem: `${sku} • +${totalQty} ${satuan}`,
-        supplier: p.suppliers?.supplier_name || "-",
-        catatan: p.notes || "Barang masuk (Pembelian)",
-        petugas: p.users?.full_name || p.users?.username || "-",
-      };
-    });
-
-    setTransaksiRows(masukRows);
-    setPreviewList(
-      masukRows.slice(0, 3).map((row) => ({
-        id: row.id,
-        summary: `${row.detailItem.split(" • ")[0]} - ${row.supplier} • ${row.detailItem.split(" • ")[1] || ""}`,
-      })),
-    );
-  };
-
   const reloadRiwayat = async () => {
     try {
       const purRes = await api.get("/purchases");
-      mapPurchases(purRes.data?.data || []);
+      setRawPurchases(purRes.data?.data || []);
     } catch (error) {
       toast.error(
-        error.response?.data?.message || "Gagal memuat riwayat pembelian.",
+        error.response?.data?.message ||
+          L("Gagal memuat riwayat pembelian.", "Failed to load purchase history."),
       );
     }
   };
@@ -99,15 +68,18 @@ export default function TransaksiPembelian() {
           api.get("/purchases"),
         ]);
         setSuppliers(supRes.data?.data || []);
-        mapPurchases(purRes.data?.data || []);
+        setRawPurchases(purRes.data?.data || []);
       } catch (error) {
         toast.error(
-          error.response?.data?.message || "Gagal memuat data pembelian.",
+          error.response?.data?.message ||
+            (settings?.system_language?.startsWith("English")
+              ? "Failed to load purchase data."
+              : "Gagal memuat data pembelian."),
         );
       }
     };
     loadInitial();
-  }, []);
+  }, [settings?.system_language]);
 
   useEffect(() => {
     if (!activeBukti) return;
@@ -117,6 +89,45 @@ export default function TransaksiPembelian() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [activeBukti]);
+
+  const transaksiRows = useMemo(() => {
+    return rawPurchases.map((p) => {
+      const firstDetail = p.purchase_details?.[0];
+      const totalQty = (p.purchase_details || []).reduce(
+        (sum, d) => sum + Number(d.quantity_in || 0),
+        0,
+      );
+      const satuan = firstDetail?.products?.unit || "Unit";
+      const sku = firstDetail?.products?.sku_code || "-";
+      const namaItem =
+        p.purchase_details?.length > 1
+          ? `${firstDetail?.products?.product_name} (+${p.purchase_details.length - 1} ${isEnglish ? "more" : "lainnya"})`
+          : firstDetail?.products?.product_name || "-";
+
+      return {
+        id: `in-${p.purchase_id}`,
+        noReferensi: p.po_number,
+        jenis: isEnglish ? "Inbound" : "Masuk",
+        tanggal: formatTanggalWib(p.purchase_date, true),
+        itemQty: namaItem,
+        detailItem: `${sku} • +${totalQty} ${satuan}`,
+        supplier: p.suppliers?.supplier_name || "-",
+        catatan:
+          p.notes ||
+          (isEnglish
+            ? "Inbound stock (Purchase)"
+            : "Barang masuk (Pembelian)"),
+        petugas: p.users?.full_name || p.users?.username || "-",
+      };
+    });
+  }, [rawPurchases, isEnglish]);
+
+  const previewList = useMemo(() => {
+    return transaksiRows.slice(0, 3).map((row) => ({
+      id: row.id,
+      summary: `${row.detailItem.split(" • ")[0]} - ${row.supplier} • ${row.detailItem.split(" • ")[1] || ""}`,
+    }));
+  }, [transaksiRows]);
 
   const activeSku =
     selectedSku || prefill.prefillSku || barangList[0]?.sku || "";
@@ -164,15 +175,22 @@ export default function TransaksiPembelian() {
   const handleSimpanDanCetak = async (e) => {
     e.preventDefault();
     if (!selectedBarang) {
-      toast.error("Data barang belum tersedia.");
+      toast.error(
+        L("Data barang belum tersedia.", "Item data is not available yet."),
+      );
       return;
     }
     if (!activeSupplierId) {
-      toast.error("Supplier wajib dipilih.");
+      toast.error(L("Supplier wajib dipilih.", "Supplier is required."));
       return;
     }
     if (qtyAngka <= 0) {
-      toast.error("Jumlah masuk harus lebih dari 0.");
+      toast.error(
+        L(
+          "Jumlah masuk harus lebih dari 0.",
+          "Inbound quantity must be greater than 0.",
+        ),
+      );
       return;
     }
 
@@ -195,7 +213,7 @@ export default function TransaksiPembelian() {
 
       setActiveBukti({
         noReferensi: created?.po_number || "PO-BARU",
-        jenis: "Masuk",
+        jenis: L("Masuk", "Inbound"),
         tanggal: formatTanggalWib(created?.purchase_date || new Date(), true),
         itemQty: selectedBarang.nama,
         detailItem: `${selectedBarang.sku} • +${qtyAngka} ${selectedBarang.satuan}`,
@@ -210,11 +228,18 @@ export default function TransaksiPembelian() {
       });
 
       toast.success(
-        `Barang masuk ${selectedBarang.nama} (+${qtyAngka} ${selectedBarang.satuan}) tersimpan ke database!`,
+        L(
+          `Barang masuk ${selectedBarang.nama} (+${qtyAngka} ${selectedBarang.satuan}) tersimpan ke database!`,
+          `Inbound ${selectedBarang.nama} (+${qtyAngka} ${selectedBarang.satuan}) saved to database!`,
+        ),
       );
     } catch (error) {
       toast.error(
-        error.response?.data?.message || "Gagal mencatat transaksi pembelian.",
+        error.response?.data?.message ||
+          L(
+            "Gagal mencatat transaksi pembelian.",
+            "Failed to record purchase transaction.",
+          ),
       );
     } finally {
       setSaving(false);
@@ -229,14 +254,14 @@ export default function TransaksiPembelian() {
           type="button"
           className="px-4 py-1.5 rounded-full text-xs font-semibold bg-[#FF7A1A] text-white shadow-2xs cursor-pointer"
         >
-          Barang Pembelian
+          {L("Barang Pembelian", "Purchase Transactions")}
         </button>
         <button
           type="button"
           onClick={() => navigate("/transaksi/penjualan")}
           className="px-4 py-1.5 rounded-full text-xs font-semibold text-[#04132B] hover:bg-white/60 transition cursor-pointer"
         >
-          Barang Penjualan
+          {L("Barang Penjualan", "Sales Transactions")}
         </button>
       </div>
 
@@ -244,19 +269,22 @@ export default function TransaksiPembelian() {
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         <div className="xl:col-span-8 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70">
           <h2 className="text-sm sm:text-base font-bold text-[#04132B] mb-4">
-            Form Barang Masuk
+            {L("Form Barang Masuk", "Inbound Stock Form")}
           </h2>
 
           <form onSubmit={handleSimpanDanCetak} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold text-[#04132B] mb-1.5">
-                  No. Transaksi
+                  {L("No. Transaksi", "Transaction No.")}
                 </label>
                 <input
                   type="text"
                   readOnly
-                  value="Otomatis oleh Sistem (PO-...)"
+                  value={L(
+                    "Otomatis oleh Sistem (PO-...)",
+                    "Auto-generated by System (PO-...)",
+                  )}
                   className="w-full px-3.5 py-2 rounded-lg bg-[#D5D8DE] border border-slate-300 text-xs sm:text-sm font-semibold text-[#04132B] focus:outline-none"
                 />
               </div>
@@ -270,7 +298,9 @@ export default function TransaksiPembelian() {
                   onChange={(e) => setSupplierId(e.target.value)}
                   className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs sm:text-sm font-semibold text-[#04132B] focus:outline-none focus:border-[#FF7A1A]"
                 >
-                  <option value="">-- Pilih Supplier --</option>
+                  <option value="">
+                    {L("-- Pilih Supplier --", "-- Select Supplier --")}
+                  </option>
                   {suppliers.map((sup) => (
                     <option key={sup.supplier_id} value={sup.supplier_id}>
                       {sup.supplier_name} ({sup.supplier_code})
@@ -281,7 +311,7 @@ export default function TransaksiPembelian() {
 
               <div>
                 <label className="block text-xs font-bold text-[#04132B] mb-1.5">
-                  Tanggal (WIB)
+                  {L("Tanggal (WIB)", "Date (WIB)")}
                 </label>
                 <input
                   type="date"
@@ -293,7 +323,7 @@ export default function TransaksiPembelian() {
 
               <div>
                 <label className="block text-xs font-bold text-[#04132B] mb-1.5">
-                  Pilih Suku Cadang
+                  {L("Pilih Suku Cadang", "Select Spare Part")}
                 </label>
                 <select
                   value={activeSku}
@@ -307,7 +337,9 @@ export default function TransaksiPembelian() {
                   }}
                   className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs sm:text-sm font-semibold text-[#04132B] focus:outline-none focus:border-[#FF7A1A]"
                 >
-                  <option value="">-- Pilih Suku Cadang --</option>
+                  <option value="">
+                    {L("-- Pilih Suku Cadang --", "-- Select Spare Part --")}
+                  </option>
                   {barangList.map((item) => (
                     <option key={item.product_id} value={item.sku}>
                       {item.nama} ({item.sku})
@@ -318,7 +350,7 @@ export default function TransaksiPembelian() {
 
               <div>
                 <label className="block text-xs font-bold text-[#04132B] mb-1.5">
-                  Jumlah Masuk
+                  {L("Jumlah Masuk", "Inbound Quantity")}
                 </label>
                 <input
                   type="number"
@@ -331,7 +363,7 @@ export default function TransaksiPembelian() {
 
               <div>
                 <label className="block text-xs font-bold text-[#04132B] mb-1.5">
-                  Catatan
+                  {L("Catatan", "Notes")}
                 </label>
                 <input
                   type="text"
@@ -348,7 +380,9 @@ export default function TransaksiPembelian() {
                 disabled={saving}
                 className="w-full bg-[#FF7A1A] hover:bg-[#e5680e] active:scale-[0.995] text-white font-bold text-xs sm:text-sm py-2.5 px-5 rounded-xl shadow-xs transition cursor-pointer disabled:opacity-60"
               >
-                {saving ? "Menyimpan..." : "Simpan & Cetak Bukti"}
+                {saving
+                  ? L("Menyimpan...", "Saving...")
+                  : L("Simpan & Cetak Bukti", "Save & Print Receipt")}
               </button>
             </div>
           </form>
@@ -357,19 +391,21 @@ export default function TransaksiPembelian() {
         <div className="xl:col-span-4 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70 flex flex-col justify-between gap-4">
           <div>
             <h2 className="text-sm sm:text-base font-bold text-[#04132B] mb-2.5">
-              Ringkasan Stok Terdampak
+              {L("Ringkasan Stok Terdampak", "Affected Stock Summary")}
             </h2>
 
             <div className="rounded-xl bg-[#D9DCE2] p-3.5 text-[#04132B]">
               <p className="text-xs font-bold text-[#04132B] mb-2">
                 {selectedBarang
                   ? `${selectedBarang.nama} (${selectedBarang.sku})`
-                  : "Memuat data barang..."}
+                  : L("Memuat data barang...", "Loading item data...")}
               </p>
 
               <div className="flex items-center justify-between gap-2 text-xs">
                 <div>
-                  <p className="text-[11px] text-slate-600">Stok Sekarang:</p>
+                  <p className="text-[11px] text-slate-600">
+                    {L("Stok Sekarang:", "Current Stock:")}
+                  </p>
                   <p className="font-bold text-[#04132B]">
                     {stokSekarang} {selectedBarang?.satuan || "Unit"}
                   </p>
@@ -379,7 +415,7 @@ export default function TransaksiPembelian() {
 
                 <div className="text-right">
                   <p className="text-[11px] font-bold text-[#04132B]">
-                    Stok Baru:
+                    {L("Stok Baru:", "New Stock:")}
                   </p>
                   <p className="font-bold text-[#04132B]">
                     {stokBaru} {selectedBarang?.satuan || "Unit"} (+{qtyAngka})
@@ -391,7 +427,7 @@ export default function TransaksiPembelian() {
 
           <div>
             <h3 className="text-xs sm:text-sm font-bold text-[#04132B] mb-2">
-              Pratinjau Masuk Terbaru
+              {L("Pratinjau Masuk Terbaru", "Latest Inbound Preview")}
             </h3>
 
             <div className="flex items-start gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 p-2.5">
@@ -402,7 +438,10 @@ export default function TransaksiPembelian() {
               <div className="min-w-0 flex-1 space-y-1">
                 {previewList.length === 0 ? (
                   <p className="text-[11px] text-slate-400">
-                    Belum ada transaksi pembelian.
+                    {L(
+                      "Belum ada transaksi pembelian.",
+                      "No purchase transactions yet.",
+                    )}
                   </p>
                 ) : (
                   previewList.map((item) => (
@@ -425,10 +464,14 @@ export default function TransaksiPembelian() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3.5">
           <div>
             <h2 className="text-sm sm:text-base font-bold text-[#04132B]">
-              Riwayat Transaksi Pembelian
+              {L("Riwayat Transaksi Pembelian", "Purchase Transaction History")}
             </h2>
             <span className="text-xs text-slate-500">
-              {filteredRows.length} transaksi pembelian tercatat
+              {filteredRows.length}{" "}
+              {L(
+                "transaksi pembelian tercatat",
+                "purchase transactions recorded",
+              )}
             </span>
           </div>
 
@@ -441,7 +484,10 @@ export default function TransaksiPembelian() {
                 setSearchQuery(e.target.value);
                 setCurrentPage(1);
               }}
-              placeholder="Cari PO, barang, supplier, petugas..."
+              placeholder={L(
+                "Cari PO, barang, supplier, petugas...",
+                "Search PO, item, supplier, staff...",
+              )}
               className="w-full pl-9 pr-4 py-1.5 rounded-full bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-700 placeholder-slate-400 focus:outline-none focus:border-[#FF7A1A]"
             />
           </div>
@@ -451,13 +497,21 @@ export default function TransaksiPembelian() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50/90 border-b border-slate-200/70 text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                <th className="py-3 px-4">No. Referensi</th>
-                <th className="py-3 px-4 text-center">Jenis</th>
-                <th className="py-3 px-4 text-center">Tanggal (WIB)</th>
+                <th className="py-3 px-4">
+                  {L("No. Referensi", "Reference No.")}
+                </th>
+                <th className="py-3 px-4 text-center">{L("Jenis", "Type")}</th>
+                <th className="py-3 px-4 text-center">
+                  {L("Tanggal (WIB)", "Date (WIB)")}
+                </th>
                 <th className="py-3 px-4">Item & Qty</th>
                 <th className="py-3 px-4">Supplier</th>
-                <th className="py-3 px-4 text-center">Petugas</th>
-                <th className="py-3 px-4 text-center">Bukti</th>
+                <th className="py-3 px-4 text-center">
+                  {L("Petugas", "Staff")}
+                </th>
+                <th className="py-3 px-4 text-center">
+                  {L("Bukti", "Receipt")}
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs sm:text-sm text-slate-700">
@@ -467,7 +521,10 @@ export default function TransaksiPembelian() {
                     colSpan={7}
                     className="py-8 text-center text-xs sm:text-sm text-slate-500"
                   >
-                    Tidak ada transaksi pembelian yang cocok.
+                    {L(
+                      "Tidak ada transaksi pembelian yang cocok.",
+                      "No matching purchase transactions.",
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -510,7 +567,7 @@ export default function TransaksiPembelian() {
                         className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition cursor-pointer bg-slate-50 hover:bg-[#04132B] text-[#04132B] hover:text-white ring-1 ring-slate-200"
                       >
                         <Eye className="w-3.5 h-3.5" />
-                        <span>Lihat Bukti</span>
+                        <span>{L("Lihat Bukti", "View Receipt")}</span>
                       </button>
                     </td>
                   </tr>
@@ -523,8 +580,10 @@ export default function TransaksiPembelian() {
         {totalPages > 1 && (
           <div className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600">
             <span>
-              Halaman <strong className="text-[#04132B]">{safePage}</strong>{" "}
-              dari <strong className="text-[#04132B]">{totalPages}</strong>
+              {L("Halaman", "Page")}{" "}
+              <strong className="text-[#04132B]">{safePage}</strong>{" "}
+              {L("dari", "of")}{" "}
+              <strong className="text-[#04132B]">{totalPages}</strong>
             </span>
             <div className="flex items-center gap-1.5">
               <button
@@ -534,7 +593,7 @@ export default function TransaksiPembelian() {
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer font-semibold"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
-                <span>Sebelumnya</span>
+                <span>{L("Sebelumnya", "Previous")}</span>
               </button>
               {Array.from({ length: totalPages }, (_, idx) => idx + 1).map(
                 (page) => (
@@ -560,7 +619,7 @@ export default function TransaksiPembelian() {
                 }
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer font-semibold"
               >
-                <span>Berikutnya</span>
+                <span>{L("Berikutnya", "Next")}</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -581,7 +640,10 @@ export default function TransaksiPembelian() {
             <div className="flex items-center justify-between pb-3 border-b border-dashed border-slate-300">
               <div>
                 <h3 className="text-base font-bold text-[#04132B]">
-                  MotoStock • Bukti Pembelian
+                  {L(
+                    "MotoStock • Bukti Pembelian",
+                    "MotoStock • Purchase Receipt",
+                  )}
                 </h3>
                 <p className="text-xs font-semibold text-slate-600">
                   {activeBukti.noReferensi}
@@ -591,7 +653,7 @@ export default function TransaksiPembelian() {
                 type="button"
                 onClick={() => setActiveBukti(null)}
                 className="no-print p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-                aria-label="Tutup Bukti"
+                aria-label={L("Tutup Bukti", "Close Receipt")}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -599,25 +661,27 @@ export default function TransaksiPembelian() {
 
             <div className="mt-3.5 space-y-2 text-xs bg-slate-50 rounded-xl p-3.5 border border-slate-100">
               <div className="flex justify-between gap-2">
-                <span className="text-slate-500">Jenis</span>
+                <span className="text-slate-500">{L("Jenis", "Type")}</span>
                 <span className="font-bold text-[#04132B]">
                   {activeBukti.jenis}
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-slate-500">Tanggal</span>
+                <span className="text-slate-500">{L("Tanggal", "Date")}</span>
                 <span className="font-semibold text-slate-800 text-right">
                   {activeBukti.tanggal}
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-slate-500">Barang</span>
+                <span className="text-slate-500">{L("Barang", "Item")}</span>
                 <span className="font-semibold text-slate-800 text-right">
                   {activeBukti.itemQty}
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-slate-500">Rincian</span>
+                <span className="text-slate-500">
+                  {L("Rincian", "Details")}
+                </span>
                 <span className="font-semibold text-slate-800 text-right">
                   {activeBukti.detailItem}
                 </span>
@@ -629,13 +693,15 @@ export default function TransaksiPembelian() {
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-slate-500">Petugas</span>
+                <span className="text-slate-500">{L("Petugas", "Staff")}</span>
                 <span className="font-semibold text-slate-800 text-right">
                   {activeBukti.petugas}
                 </span>
               </div>
               <div className="pt-1.5 border-t border-dashed border-slate-300">
-                <span className="text-slate-500 block">Catatan</span>
+                <span className="text-slate-500 block">
+                  {L("Catatan", "Notes")}
+                </span>
                 <span className="font-medium text-slate-700">
                   {activeBukti.catatan}
                 </span>
@@ -643,7 +709,10 @@ export default function TransaksiPembelian() {
             </div>
 
             <p className="mt-3 text-center text-[10px] text-slate-400">
-              Terima kasih • Arsip Resmi Gudang MotoStock
+              {L(
+                "Terima kasih • Arsip Resmi Gudang MotoStock",
+                "Thank you • Official MotoStock Warehouse Archive",
+              )}
             </p>
 
             <div className="no-print mt-4 flex items-center justify-end gap-2">
@@ -652,7 +721,7 @@ export default function TransaksiPembelian() {
                 onClick={() => setActiveBukti(null)}
                 className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-semibold text-xs hover:bg-slate-50 cursor-pointer"
               >
-                Tutup
+                {L("Tutup", "Close")}
               </button>
               <button
                 type="button"
@@ -660,7 +729,7 @@ export default function TransaksiPembelian() {
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FF7A1A] hover:bg-[#e5680e] text-white font-semibold text-xs cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
-                <span>Cetak Struk</span>
+                <span>{L("Cetak Struk", "Print Receipt")}</span>
               </button>
             </div>
           </div>
