@@ -16,6 +16,7 @@ const mapRowToFrontend = (row) => ({
   themeMode: row?.theme_mode === 'dark' ? 'gelap' : 'terang',
   accentColor: ACCENT_FROM_DB[row?.accent_color] || 'Oranye MotoStock',
   showDashboardChart: row?.show_dashboard_charts ?? true,
+  language: row?.system_language === 'English' ? 'English' : 'Indonesia',
   dateFormat: row?.date_format || 'DD/MM/YYYY',
   timeFormat: row?.time_format || '24 Jam',
   logoUrl: row?.logo_url || '',
@@ -72,6 +73,7 @@ exports.updateSettings = async (req, res) => {
       themeMode,
       accentColor,
       showDashboardChart,
+      language,
       dateFormat,
       timeFormat,
       logoUrl,
@@ -81,6 +83,7 @@ exports.updateSettings = async (req, res) => {
       theme_mode: themeMode === 'gelap' ? 'dark' : 'light',
       accent_color: ACCENT_TO_DB[accentColor] || 'Oranye_MotoStock',
       show_dashboard_charts: Boolean(showDashboardChart),
+      system_language: language === 'English' ? 'English' : 'Indonesia',
       date_format: dateFormat || 'DD/MM/YYYY',
       time_format: timeFormat || '24 Jam',
       logo_url: logoUrl || null,
@@ -93,7 +96,6 @@ exports.updateSettings = async (req, res) => {
       create: { user_id: userId, ...payload },
     });
 
-    // Sinkronkan logo global ke pengaturan akun lain jika logo diubah/direset
     if (logoUrl !== undefined) {
       await prisma.user_settings.updateMany({
         data: { logo_url: logoUrl || null },
