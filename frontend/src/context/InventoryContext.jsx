@@ -76,6 +76,7 @@ export function InventoryProvider({ children }) {
   const [barangList, setBarangList] = useState([]);
   const [returnHistory, setReturnHistory] = useState([]);
   const [transactionsList, setTransactionsList] = useState([]);
+  const [purchasesList, setPurchasesList] = useState([]);
   const [summaryData, setSummaryData] = useState({
     cards: {
       barang_masuk_30d: 0,
@@ -92,6 +93,7 @@ export function InventoryProvider({ children }) {
       setBarangList([]);
       setReturnHistory([]);
       setTransactionsList([]);
+      setPurchasesList([]);
       setSummaryData({
         cards: {
           barang_masuk_30d: 0,
@@ -106,22 +108,25 @@ export function InventoryProvider({ children }) {
 
     setLoading(true);
     try {
-      const [prodRes, retRes, trxRes, sumRes] = await Promise.all([
+      const [prodRes, retRes, trxRes, purRes, sumRes] = await Promise.all([
         api.get("/products"),
         api.get("/returns"),
         api.get("/transactions").catch(() => ({ data: { data: [] } })),
+        api.get("/purchases").catch(() => ({ data: { data: [] } })),
         api.get("/dashboard/summary").catch(() => ({ data: { data: null } })),
       ]);
 
       setBarangList((prodRes.data?.data || []).map(mapProductToBarang));
       setReturnHistory(mapReturnsToHistory(retRes.data?.data || []));
       setTransactionsList(trxRes.data?.data || []);
+      setPurchasesList(purRes.data?.data || []);
       if (sumRes.data?.data) {
         setSummaryData(sumRes.data.data);
       }
     } catch (error) {
       toast.error(
-        error.response?.data?.message || "Gagal memuat data inventori dari server.",
+        error.response?.data?.message ||
+          "Gagal memuat data inventori dari server.",
       );
     } finally {
       setLoading(false);
@@ -204,6 +209,51 @@ export function InventoryProvider({ children }) {
     }
   };
 
+  const computedWeeklyTrend = useMemo(() => {
+    const now = new Date();
+    const masukBuckets = [0, 0, 0, 0];
+    const keluarBuckets = [0, 0, 0, 0];
+
+    for (const p of purchasesList) {
+      const d = new Date(p.purchase_date);
+      const diffDays = Math.floor((now - d) / (1000 * 60 * 60 * 24));
+      if (diffDays >= 0 && diffDays < 28) {
+        const qty = (p.purchase_details || []).reduce(
+          (sum, det) => sum + Number(det.quantity_in || 0),
+          0,
+        );
+        const weekIdx = Math.min(3, Math.max(0, 3 - Math.floor(diffDays / 7)));
+        masukBuckets[weekIdx] += qty;
+      }
+    }
+
+    for (const t of transactionsList) {
+      const d = new Date(t.transaction_date);
+      const diffDays = Math.floor((now - d) / (1000 * 60 * 60 * 24));
+      if (diffDays >= 0 && diffDays < 28) {
+        const qty = (t.transaction_details || []).reduce(
+          (sum, det) => sum + Number(det.quantity || 0),
+          0,
+        );
+        const weekIdx = Math.min(3, Math.max(0, 3 - Math.floor(diffDays / 7)));
+        keluarBuckets[weekIdx] += qty;
+      }
+    }
+
+    return [0, 1, 2, 3].map((i) => ({
+      minggu: `Minggu ${i + 1}`,
+      masuk: masukBuckets[i],
+      keluar: keluarBuckets[i],
+    }));
+  }, [purchasesList, transactionsList]);
+
+  const weeklyTrend = useMemo(() => {
+    if (summaryData?.weekly_trend?.length > 0) {
+      return summaryData.weekly_trend;
+    }
+    return computedWeeklyTrend;
+  }, [summaryData, computedWeeklyTrend]);
+
   const metrics = useMemo(() => {
     const totalSku = barangList.length;
     const totalUnitLayak = barangList.reduce(
@@ -215,17 +265,51 @@ export function InventoryProvider({ children }) {
       0,
     );
     const kritisList = barangList.filter(
-      (item) => item.stokLayak <= item.batasMin,
+      (item) =>
+        item.stokLayak <= Math.floor(item.batasMin / 2) || item.stokLayak === 0,
     );
     const menipisList = barangList.filter(
       (item) =>
-        item.stokLayak > item.batasMin && item.stokLayak <= item.batasMin + 3,
+        item.stokLayak > Math.floor(item.batasMin / 2) &&
+        item.stokLayak > 0 &&
+        item.stokLayak <= item.batasMin,
     );
     const totalReturnUnit = returnHistory.reduce(
       (sum, row) => sum + (Number(row.qtyAngka) || 0),
       0,
     );
+
+    const now = new Date();
+    const thirtyDaysAgo = new Date(now);
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+    const computedMasuk30d = purchasesList
+      .filter((p) => new Date(p.purchase_date) >= thirtyDaysAgo)
+      .reduce(
+        (sum, p) =>
+          sum +
+          (p.purchase_details || []).reduce(
+            (s, d) => s + Number(d.quantity_in || 0),
+            0,
+          ),
+        0,
+      );
+
+    const computedKeluar30d = transactionsList
+      .filter((t) => new Date(t.transaction_date) >= thirtyDaysAgo)
+      .reduce(
+        (sum, t) =>
+          sum +
+          (t.transaction_details || []).reduce(
+            (s, d) => s + Number(d.quantity || 0),
+            0,
+          ),
+        0,
+      );
+
     const cards = summaryData?.cards || {};
+    const apiMasuk = Number(cards.barang_masuk_30d || 0);
+    const apiKeluar = Number(cards.barang_keluar_30d || 0);
 
     return {
       totalSku,
@@ -237,19 +321,21 @@ export function InventoryProvider({ children }) {
       totalReturnTransaksi: returnHistory.length,
       totalReturnUnit,
       stokKritisItems: [...kritisList, ...menipisList],
-      barangMasuk30d: Number(cards.barang_masuk_30d || 0),
-      totalRestockTrx: Number(cards.total_restock_trx || 0),
-      barangKeluar30d: Number(cards.barang_keluar_30d || 0),
+      barangMasuk30d: apiMasuk > 0 ? apiMasuk : computedMasuk30d,
+      totalRestockTrx: Number(cards.total_restock_trx || purchasesList.length),
+      barangKeluar30d: apiKeluar > 0 ? apiKeluar : computedKeluar30d,
       totalReturnCount: Number(cards.total_return_count ?? returnHistory.length),
     };
-  }, [barangList, returnHistory, summaryData]);
+  }, [barangList, returnHistory, summaryData, purchasesList, transactionsList]);
 
   return (
     <InventoryContext.Provider
       value={{
         barangList,
         returnHistory,
-        weeklyTrend: summaryData?.weekly_trend || [],
+        transactionsList,
+        purchasesList,
+        weeklyTrend,
         loading,
         metrics,
         refreshInventory,

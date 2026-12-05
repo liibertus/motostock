@@ -41,6 +41,7 @@ export default function Forecasting() {
   const L = (id, en) => (isEnglish ? en : id);
 
   const [forecastRows, setForecastRows] = useState([]);
+  const [salesList, setSalesList] = useState([]);
   const [selectedSku, setSelectedSku] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
@@ -48,8 +49,12 @@ export default function Forecasting() {
   useEffect(() => {
     const loadForecasting = async () => {
       try {
-        const res = await api.get("/dashboard/forecasting");
-        setForecastRows(res.data?.data || []);
+        const [forecastRes, trxRes] = await Promise.all([
+          api.get("/dashboard/forecasting"),
+          api.get("/transactions").catch(() => ({ data: { data: [] } })),
+        ]);
+        setForecastRows(forecastRes.data?.data || []);
+        setSalesList(trxRes.data?.data || []);
       } catch (error) {
         toast.error(
           error.response?.data?.message || "Gagal memuat data forecasting.",
@@ -66,21 +71,65 @@ export default function Forecasting() {
     );
     const safetyLine = Math.max(10, Math.round(totalMinStock / 3));
 
+    if (salesList.length > 0) {
+      const now = new Date();
+      const buckets = [0, 0, 0, 0];
+
+      salesList.forEach((trx) => {
+        const trxDate = new Date(trx.transaction_date);
+        const diffDays = Math.floor((now - trxDate) / (1000 * 60 * 60 * 24));
+        if (diffDays >= 0 && diffDays < 28) {
+          const qty = (trx.transaction_details || []).reduce(
+            (sum, d) => sum + Number(d.quantity || 0),
+            0,
+          );
+          const weekIndex = Math.min(
+            3,
+            Math.max(0, 3 - Math.floor(diffDays / 7)),
+          );
+          buckets[weekIndex] += qty;
+        }
+      });
+
+      return buckets.map((qty, idx) => ({
+        hari: isEnglish ? `Week ${idx + 1}` : `Minggu ${idx + 1}`,
+        demand: qty,
+        safetyStock: safetyLine,
+      }));
+    }
+
     if (weeklyTrend && weeklyTrend.length > 0) {
       return weeklyTrend.map((w, idx) => ({
-        hari: w.minggu || `Minggu ${idx + 1}`,
+        hari:
+          w.minggu || (isEnglish ? `Week ${idx + 1}` : `Minggu ${idx + 1}`),
         demand: Number(w.keluar || 0),
         safetyStock: safetyLine,
       }));
     }
 
     return [
-      { hari: "Minggu 1", demand: 0, safetyStock: safetyLine },
-      { hari: "Minggu 2", demand: 0, safetyStock: safetyLine },
-      { hari: "Minggu 3", demand: 0, safetyStock: safetyLine },
-      { hari: "Minggu 4", demand: 0, safetyStock: safetyLine },
+      {
+        hari: isEnglish ? "Week 1" : "Minggu 1",
+        demand: 0,
+        safetyStock: safetyLine,
+      },
+      {
+        hari: isEnglish ? "Week 2" : "Minggu 2",
+        demand: 0,
+        safetyStock: safetyLine,
+      },
+      {
+        hari: isEnglish ? "Week 3" : "Minggu 3",
+        demand: 0,
+        safetyStock: safetyLine,
+      },
+      {
+        hari: isEnglish ? "Week 4" : "Minggu 4",
+        demand: 0,
+        safetyStock: safetyLine,
+      },
     ];
-  }, [weeklyTrend, forecastRows]);
+  }, [weeklyTrend, forecastRows, salesList, isEnglish]);
 
   const tabelPrediksiRows = useMemo(() => {
     return forecastRows.map((item) => {
@@ -133,7 +182,7 @@ export default function Forecasting() {
         sku: row.sku,
         nama: row.nama.split(" ").slice(0, 2).join(" "),
         sisaHari:
-          row.estHariAngka >= 999
+          row.estHabis.startsWith("> 90")
             ? isEnglish
               ? "Safe"
               : "Aman"
@@ -148,10 +197,9 @@ export default function Forecasting() {
   const handleBuatOrder = (row) => {
     setSelectedSku(row.sku);
     toast.success(
-      L(
-        `Rekomendasi restock ${row.sku} (${row.saranRestock}) disiapkan untuk pembelian.`,
-        `Restock recommendation for ${row.sku} (${row.saranRestock}) prepared for purchase.`,
-      ),
+      isEnglish
+        ? `Restock recommendation ${row.sku} (${row.saranRestock}) prepared for purchase.`
+        : `Rekomendasi restock ${row.sku} (${row.saranRestock}) disiapkan untuk pembelian.`,
     );
     navigate("/transaksi/pembelian", {
       state: {
@@ -164,6 +212,7 @@ export default function Forecasting() {
 
   return (
     <div className="space-y-4">
+      {/* Baris Atas: Tren Pemakaian & Proyeksi Stok + Prioritas Restock Segera */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         <div className="xl:col-span-8 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/70">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">

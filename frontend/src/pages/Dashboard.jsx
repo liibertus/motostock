@@ -48,27 +48,142 @@ const getStatusLabel = (stokLayak, batasMin) => {
 };
 
 export default function Dashboard() {
-  const { barangList, returnHistory, metrics } = useInventory();
+  const {
+    barangList,
+    returnHistory,
+    transactionsList,
+    purchasesList,
+    metrics,
+  } = useInventory();
   const { settings } = useSettings();
 
   const isEnglish = settings?.system_language?.startsWith("English");
   const L = (id, en) => (isEnglish ? en : id);
 
   const [summary, setSummary] = useState(null);
+  const [suppliersCount, setSuppliersCount] = useState(0);
+  const [stockLogs, setStockLogs] = useState([]);
   const [activeSegment, setActiveSegment] = useState("ALL");
   const [trendMode, setTrendMode] = useState("type"); // "type" | "sold" | "purchased"
 
   useEffect(() => {
     const loadSummary = async () => {
       try {
-        const res = await api.get("/dashboard/summary");
-        setSummary(res.data?.data || null);
+        const [sumRes, supRes, logRes] = await Promise.all([
+          api.get("/dashboard/summary").catch(() => ({ data: { data: null } })),
+          api.get("/suppliers").catch(() => ({ data: { data: [] } })),
+          api.get("/dashboard/stock-logs").catch(() => ({ data: { data: [] } })),
+        ]);
+        if (sumRes.data?.data) setSummary(sumRes.data.data);
+        setSuppliersCount((supRes.data?.data || []).length);
+        setStockLogs((logRes.data?.data || []).slice(0, 6));
       } catch {
         // Fallback ke metrics InventoryContext jika endpoint belum merespons
       }
     };
     loadSummary();
   }, []);
+
+  const computed30d = useMemo(() => {
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+    const productById = {};
+    for (const b of barangList) {
+      productById[b.product_id] = b;
+    }
+
+    const recentSales = transactionsList.filter(
+      (t) => new Date(t.transaction_date) >= thirtyDaysAgo,
+    );
+    const recentPurchases = purchasesList.filter(
+      (p) => new Date(p.purchase_date) >= thirtyDaysAgo,
+    );
+
+    const typeMap = {};
+    const soldMap = {};
+    const purchasedMap = {};
+
+    let qtyKeluar = 0;
+    let totalRevenue = 0;
+
+    for (const trx of recentSales) {
+      totalRevenue += Number(trx.total_amount || 0);
+      for (const d of trx.transaction_details || []) {
+        const qty = Number(d.quantity || 0);
+        qtyKeluar += qty;
+        const prod = productById[d.product_id];
+        const vType =
+          d.products?.vehicle_type || prod?.tipeMotor || "Universal";
+        const pName =
+          d.products?.product_name || prod?.nama || `SKU-${d.product_id}`;
+        const sku = d.products?.sku_code || prod?.sku || "-";
+
+        if (!typeMap[vType]) {
+          typeMap[vType] = { type: vType, terbeli: 0, terjual: 0 };
+        }
+        typeMap[vType].terjual += qty;
+
+        if (!soldMap[d.product_id]) {
+          soldMap[d.product_id] = {
+            product_name: pName,
+            sku_code: sku,
+            qty_sold: 0,
+          };
+        }
+        soldMap[d.product_id].qty_sold += qty;
+      }
+    }
+
+    let qtyMasuk = 0;
+    let totalCost = 0;
+
+    for (const po of recentPurchases) {
+      totalCost += Number(po.total_cost || 0);
+      for (const d of po.purchase_details || []) {
+        const qty = Number(d.quantity_in || 0);
+        qtyMasuk += qty;
+        const prod = productById[d.product_id];
+        const vType =
+          d.products?.vehicle_type || prod?.tipeMotor || "Universal";
+        const pName =
+          d.products?.product_name || prod?.nama || `SKU-${d.product_id}`;
+        const sku = d.products?.sku_code || prod?.sku || "-";
+
+        if (!typeMap[vType]) {
+          typeMap[vType] = { type: vType, terbeli: 0, terjual: 0 };
+        }
+        typeMap[vType].terbeli += qty;
+
+        if (!purchasedMap[d.product_id]) {
+          purchasedMap[d.product_id] = {
+            product_name: pName,
+            sku_code: sku,
+            qty_purchased: 0,
+          };
+        }
+        purchasedMap[d.product_id].qty_purchased += qty;
+      }
+    }
+
+    return {
+      qtyMasuk,
+      qtyKeluar,
+      totalCost,
+      totalRevenue,
+      salesCount: recentSales.length,
+      purchasesCount: recentPurchases.length,
+      trendingByType: Object.values(typeMap).sort(
+        (a, b) => b.terjual + b.terbeli - (a.terjual + a.terbeli),
+      ),
+      topSold: Object.values(soldMap)
+        .sort((a, b) => b.qty_sold - a.qty_sold)
+        .slice(0, 6),
+      topPurchased: Object.values(purchasedMap)
+        .sort((a, b) => b.qty_purchased - a.qty_purchased)
+        .slice(0, 6),
+    };
+  }, [transactionsList, purchasesList, barangList]);
 
   const cards = summary?.cards || {};
   const totalSku = cards.total_sku ?? metrics.totalSku;
@@ -77,10 +192,37 @@ export default function Dashboard() {
   const menipisCount = cards.menipis_count ?? metrics.menipisCount;
   const amanCount =
     cards.aman_count ?? Math.max(0, totalSku - kritisCount - menipisCount);
-  const totalMasuk30d = cards.barang_masuk_30d ?? 0;
-  const totalKeluar30d = cards.barang_keluar_30d ?? 0;
+
+  const totalMasuk30d =
+    Number(cards.barang_masuk_30d || 0) > 0
+      ? Number(cards.barang_masuk_30d)
+      : computed30d.qtyMasuk || metrics.barangMasuk30d;
+
+  const totalKeluar30d =
+    Number(cards.barang_keluar_30d || 0) > 0
+      ? Number(cards.barang_keluar_30d)
+      : computed30d.qtyKeluar || metrics.barangKeluar30d;
+
   const totalDamagedStock = cards.total_damaged_stock ?? metrics.totalUnitRusak;
   const totalReturnCount = cards.total_return_count ?? returnHistory.length;
+
+  const totalSuppliersDisplay = cards.total_suppliers ?? suppliersCount;
+  const totalRestockTrxDisplay =
+    Number(cards.total_restock_trx || 0) > 0
+      ? Number(cards.total_restock_trx)
+      : computed30d.purchasesCount;
+  const totalPurchaseCostDisplay =
+    Number(cards.total_purchase_cost_30d || 0) > 0
+      ? Number(cards.total_purchase_cost_30d)
+      : computed30d.totalCost;
+  const totalSalesTrxDisplay =
+    Number(cards.total_sales_trx || 0) > 0
+      ? Number(cards.total_sales_trx)
+      : computed30d.salesCount;
+  const totalSalesRevDisplay =
+    Number(cards.total_sales_revenue_30d || 0) > 0
+      ? Number(cards.total_sales_revenue_30d)
+      : computed30d.totalRevenue;
 
   const statusStokData = useMemo(
     () => [
@@ -92,34 +234,42 @@ export default function Dashboard() {
     [kritisCount, menipisCount, amanCount, isEnglish],
   );
 
-  const trendingByType = useMemo(
-    () => summary?.trending_by_type || [],
-    [summary],
-  );
-  const topSoldProducts = useMemo(
-    () =>
-      (summary?.top_sold_products || []).map((p) => ({
-        label:
-          p.product_name.length > 18
-            ? `${p.product_name.slice(0, 18)}…`
-            : p.product_name,
-        fullName: `${p.product_name} (${p.sku_code})`,
-        terjual: p.qty_sold,
-      })),
-    [summary],
-  );
-  const topPurchasedProducts = useMemo(
-    () =>
-      (summary?.top_purchased_products || []).map((p) => ({
-        label:
-          p.product_name.length > 18
-            ? `${p.product_name.slice(0, 18)}…`
-            : p.product_name,
-        fullName: `${p.product_name} (${p.sku_code})`,
-        terbeli: p.qty_purchased,
-      })),
-    [summary],
-  );
+  const trendingByType = useMemo(() => {
+    if (summary?.trending_by_type?.length > 0) {
+      return summary.trending_by_type;
+    }
+    return computed30d.trendingByType;
+  }, [summary, computed30d]);
+
+  const topSoldProducts = useMemo(() => {
+    const src =
+      summary?.top_sold_products?.length > 0
+        ? summary.top_sold_products
+        : computed30d.topSold;
+    return src.map((p) => ({
+      label:
+        p.product_name.length > 18
+          ? `${p.product_name.slice(0, 18)}…`
+          : p.product_name,
+      fullName: `${p.product_name} (${p.sku_code})`,
+      terjual: p.qty_sold,
+    }));
+  }, [summary, computed30d]);
+
+  const topPurchasedProducts = useMemo(() => {
+    const src =
+      summary?.top_purchased_products?.length > 0
+        ? summary.top_purchased_products
+        : computed30d.topPurchased;
+    return src.map((p) => ({
+      label:
+        p.product_name.length > 18
+          ? `${p.product_name.slice(0, 18)}…`
+          : p.product_name,
+      fullName: `${p.product_name} (${p.sku_code})`,
+      terbeli: p.qty_purchased,
+    }));
+  }, [summary, computed30d]);
 
   const stokKritisRows = useMemo(() => {
     const source = summary?.low_stock_alerts?.length
@@ -131,18 +281,23 @@ export default function Dashboard() {
           stokRusak: item.damaged_stock,
           status: item.status,
         }))
-      : barangList.map((item) => ({
-          sku: item.sku,
-          nama: item.nama,
-          tipeMotor: item.tipeMotor,
-          stokLayak: item.stokLayak,
-          stokRusak: item.stokRusak,
-          status: getStatusLabel(item.stokLayak, item.batasMin),
-        }));
+      : barangList
+          .map((item) => ({
+            sku: item.sku,
+            nama: item.nama,
+            tipeMotor: item.tipeMotor,
+            stokLayak: item.stokLayak,
+            stokRusak: item.stokRusak,
+            status: getStatusLabel(item.stokLayak, item.batasMin),
+          }))
+          .filter((item) => item.status !== "Aman");
     return source;
   }, [summary, barangList]);
 
-  const recentLogs = summary?.recent_stock_logs || [];
+  const recentLogs =
+    summary?.recent_stock_logs?.length > 0
+      ? summary.recent_stock_logs
+      : stockLogs;
   const showCharts = settings?.show_dashboard_charts !== false;
 
   const segments = [
@@ -504,7 +659,7 @@ export default function Dashboard() {
           </Link>
 
           <Link
-            to="/laporan/pembelian"
+            to="/laporan"
             className="group bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70 hover:border-[#FF7A1A] transition flex flex-col justify-between gap-2"
           >
             <div className="flex items-center justify-between">
@@ -518,15 +673,15 @@ export default function Dashboard() {
                 {L("Supplier & Pembelian", "Suppliers & Purchasing")}
               </p>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                {cards.total_suppliers ?? 0} Supplier •{" "}
-                {cards.total_restock_trx ?? 0} PO (
-                {formatRupiah(cards.total_purchase_cost_30d)})
+                {totalSuppliersDisplay} Supplier •{" "}
+                {totalRestockTrxDisplay} PO (
+                {formatRupiah(totalPurchaseCostDisplay)})
               </p>
             </div>
           </Link>
 
           <Link
-            to="/laporan/penjualan"
+            to="/laporan"
             className="group bg-white rounded-2xl p-4 shadow-sm border border-slate-200/70 hover:border-[#FF7A1A] transition flex flex-col justify-between gap-2"
           >
             <div className="flex items-center justify-between">
@@ -540,8 +695,8 @@ export default function Dashboard() {
                 {L("Penjualan & Omzet", "Sales & Revenue")}
               </p>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                {cards.total_sales_trx ?? 0} {L("faktur", "invoices")} •{" "}
-                {formatRupiah(cards.total_sales_revenue_30d)}
+                {totalSalesTrxDisplay} {L("faktur", "invoices")} •{" "}
+                {formatRupiah(totalSalesRevDisplay)}
               </p>
             </div>
           </Link>
@@ -663,10 +818,10 @@ export default function Dashboard() {
                 <span>{L("Aktivitas Mutasi Stok", "Recent Stock Logs")}</span>
               </h2>
               <Link
-                to="/bukti-transaksi"
+                to="/history"
                 className="inline-flex items-center gap-1 text-xs font-semibold text-[#FF7A1A] hover:text-[#d9620c] transition"
               >
-                <span>{L("Bukti", "Receipts")}</span>
+                <span>{L("Riwayat", "History")}</span>
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </Link>
             </div>

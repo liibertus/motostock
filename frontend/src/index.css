@@ -135,28 +135,22 @@
   @page {
     margin: 8mm;
   }
+
   body * {
     visibility: hidden !important;
   }
-  .printable-receipt,
-  .printable-receipt *,
-  .printable-doc,
-  .printable-doc * {
+
+  .no-print {
+    display: none !important;
+  }
+
+  /* Jika tidak ada modal nota (.printable-receipt), cetak .printable-doc (Laporan) */
+  body:not(:has(.printable-receipt)) .printable-doc,
+  body:not(:has(.printable-receipt)) .printable-doc * {
     visibility: visible !important;
   }
-  .printable-receipt {
-    position: fixed !important;
-    inset: 0 !important;
-    width: 100% !important;
-    max-width: 72mm !important;
-    margin: 0 auto !important;
-    padding: 8px !important;
-    box-shadow: none !important;
-    border: none !important;
-    background: #ffffff !important;
-    color: #04132b !important;
-  }
-  .printable-doc {
+
+  body:not(:has(.printable-receipt)) .printable-doc {
     position: fixed !important;
     inset: 0 !important;
     width: 100% !important;
@@ -168,7 +162,27 @@
     background: #ffffff !important;
     color: #04132b !important;
   }
-  .no-print {
-    display: none !important;
+
+  /* Jika modal nota (.printable-receipt) terbuka, cetak struknya saja */
+  .printable-receipt,
+  .printable-receipt * {
+    visibility: visible !important;
+  }
+
+  .printable-receipt {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    max-width: 82mm !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 auto !important;
+    padding: 8px !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: #ffffff !important;
+    color: #04132b !important;
   }
 }
