@@ -61,6 +61,81 @@ exports.createCategory = async (req, res) => {
   }
 };
 
+// PUT /api/products/categories/:id
+exports.updateCategory = async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const { category_name } = req.body;
+
+    if (!id || Number.isNaN(id)) {
+      return res.status(400).json({ success: false, message: 'ID kategori tidak valid.' });
+    }
+    if (!category_name || !category_name.trim()) {
+      return res.status(400).json({ success: false, message: 'Nama kategori wajib diisi.' });
+    }
+
+    const updated = await prisma.categories.update({
+      where: { category_id: id },
+      data: { category_name: category_name.trim() },
+    });
+
+    return res.json({
+      success: true,
+      message: 'Kategori berhasil diperbarui.',
+      data: updated,
+    });
+  } catch (error) {
+    if (error.code === 'P2025') {
+      return res.status(404).json({ success: false, message: 'Kategori tidak ditemukan.' });
+    }
+    if (error.code === 'P2002') {
+      return res.status(409).json({ success: false, message: 'Nama kategori sudah ada.' });
+    }
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// DELETE /api/products/categories/:id
+exports.deleteCategory = async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!id || Number.isNaN(id)) {
+      return res.status(400).json({ success: false, message: 'ID kategori tidak valid.' });
+    }
+
+    const usedCount = await prisma.products.count({
+      where: { category_id: id },
+    });
+
+    if (usedCount > 0) {
+      return res.status(400).json({
+        success: false,
+        message: `Kategori tidak bisa dihapus karena masih digunakan oleh ${usedCount} barang.`,
+      });
+    }
+
+    await prisma.categories.delete({
+      where: { category_id: id },
+    });
+
+    return res.json({
+      success: true,
+      message: 'Kategori berhasil dihapus.',
+    });
+  } catch (error) {
+    if (error.code === 'P2025') {
+      return res.status(404).json({ success: false, message: 'Kategori tidak ditemukan.' });
+    }
+    if (error.code === 'P2003') {
+      return res.status(400).json({
+        success: false,
+        message: 'Kategori tidak bisa dihapus karena masih digunakan oleh data barang.',
+      });
+    }
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 // GET /api/products
 exports.getProducts = async (req, res) => {
   try {

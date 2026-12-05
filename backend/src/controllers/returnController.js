@@ -75,6 +75,13 @@ exports.createReturn = async (req, res) => {
       items,
     } = parsed.data;
 
+    if (req.user?.role === 'cashier' && return_source === 'purchase') {
+      return res.status(403).json({
+        success: false,
+        message: 'Kasir hanya diizinkan memproses Retur Penjualan.',
+      });
+    }
+
     if (return_source === 'sale' && !transaction_id) {
       return res.status(400).json({
         success: false,
@@ -180,9 +187,8 @@ exports.createReturn = async (req, res) => {
 
         if (return_source === 'sale') {
           if (resolution_type === 'replace') {
-            // Tukar barang baru: stok layak keluar untuk pengganti, barang retur masuk karantina jika rusak
             updateData = isGood
-              ? { updated_at: new Date() } // 1 layak masuk, 1 layak keluar -> net 0
+              ? { updated_at: new Date() }
               : {
                   current_stock: { decrement: d.quantity_returned },
                   damaged_stock: { increment: d.quantity_returned },
@@ -190,16 +196,13 @@ exports.createReturn = async (req, res) => {
                 };
             qtyChange = isGood ? 0 : -d.quantity_returned;
           } else {
-            // Refund penjualan
             updateData = isGood
               ? { current_stock: { increment: d.quantity_returned }, updated_at: new Date() }
               : { damaged_stock: { increment: d.quantity_returned }, updated_at: new Date() };
             qtyChange = isGood ? d.quantity_returned : 0;
           }
         } else {
-          // Retur ke supplier (purchase)
           if (resolution_type === 'replace') {
-            // Supplier ganti barang baru -> jika ambil dari stok rusak, kurangi damaged_stock; stok layak tetap
             if (!isGood) {
               const prod = await tx.products.findUnique({ where: { product_id: d.product_id } });
               const decDamaged = Math.min(prod?.damaged_stock || 0, d.quantity_returned);
@@ -209,7 +212,6 @@ exports.createReturn = async (req, res) => {
             }
             qtyChange = 0;
           } else {
-            // Refund dari supplier -> barang dikembalikan ke supplier
             if (isGood) {
               updateData = { current_stock: { decrement: d.quantity_returned }, updated_at: new Date() };
               qtyChange = -d.quantity_returned;
