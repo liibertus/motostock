@@ -29,6 +29,7 @@ export default function ReturnBarang() {
 
   const isEnglish = settings?.system_language?.startsWith("English");
   const L = (id, en) => (isEnglish ? en : id);
+  const isCashier = user?.role === "cashier";
 
   const [returnSource, setReturnSource] = useState("sale"); // "sale" | "purchase"
   const [resolutionType, setResolutionType] = useState("refund"); // "refund" | "replace"
@@ -54,7 +55,9 @@ export default function ReturnBarang() {
       try {
         const [trxRes, purRes] = await Promise.all([
           api.get("/transactions"),
-          api.get("/purchases"),
+          isCashier
+            ? Promise.resolve({ data: { data: [] } })
+            : api.get("/purchases"),
         ]);
         const trxList = trxRes.data?.data || [];
         const purList = purRes.data?.data || [];
@@ -72,7 +75,7 @@ export default function ReturnBarang() {
       }
     };
     loadSources();
-  }, [settings?.system_language]);
+  }, [settings?.system_language, isCashier]);
 
   const activeNota = useMemo(() => {
     if (returnSource === "sale") {
@@ -223,7 +226,9 @@ export default function ReturnBarang() {
         .map((t) => ({
           id: t.transaction_id,
           refNo: t.invoice_number,
-          party: t.customers?.customer_name || isEnglish ? "Walk-in Customer" : "Pelanggan Umum",
+          party:
+            t.customers?.customer_name ||
+            (isEnglish ? "Walk-in Customer" : "Pelanggan Umum"),
           date: formatTanggalWib(t.transaction_date, true),
           itemCount: (t.transaction_details || []).length,
           total: Number(t.total_amount || 0),
@@ -343,7 +348,7 @@ export default function ReturnBarang() {
             <label className="block text-xs font-bold text-[#04132B] mb-1.5">
               {L("Jenis Transaksi Return", "Return Source Type")}
             </label>
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className={`grid gap-2.5 ${isCashier ? "grid-cols-1" : "grid-cols-2"}`}>
               <button
                 type="button"
                 onClick={() => {
@@ -358,20 +363,22 @@ export default function ReturnBarang() {
               >
                 {L("Retur Penjualan (Dari Pelanggan)", "Sales Return (From Customer)")}
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setReturnSource("purchase");
-                  setItemSelections({});
-                }}
-                className={`py-2 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                  returnSource === "purchase"
-                    ? "bg-[#FF7A1A] text-white border-[#FF7A1A]"
-                    : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-                }`}
-              >
-                {L("Retur Pembelian (Ke Supplier)", "Purchase Return (To Supplier)")}
-              </button>
+              {!isCashier && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReturnSource("purchase");
+                    setItemSelections({});
+                  }}
+                  className={`py-2 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                    returnSource === "purchase"
+                      ? "bg-[#FF7A1A] text-white border-[#FF7A1A]"
+                      : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                  }`}
+                >
+                  {L("Retur Pembelian (Ke Supplier)", "Purchase Return (To Supplier)")}
+                </button>
+              )}
             </div>
           </div>
 

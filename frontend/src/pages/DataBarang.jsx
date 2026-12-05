@@ -79,6 +79,7 @@ export default function DataBarang() {
   const { isEnglish } = useSettings();
   const L = (id, en) => (isEnglish ? en : id);
   const isAdmin = user?.role === "admin";
+  const canManage = user?.role === "admin" || user?.role === "warehouse";
 
   const [categories, setCategories] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
@@ -466,24 +467,26 @@ export default function DataBarang() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 whitespace-nowrap self-start lg:self-auto">
-          <button
-            type="button"
-            onClick={() => setShowCategoryModal(true)}
-            className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-[#04132B] border border-slate-200 font-semibold text-xs sm:text-sm px-4 py-2 rounded-xl shadow-2xs transition cursor-pointer"
-          >
-            <Tags className="w-4 h-4 text-[#FF7A1A]" />
-            <span>{L("Kelola Kategori", "Manage Categories")}</span>
-          </button>
+        {canManage && (
+          <div className="flex items-center gap-2 shrink-0 whitespace-nowrap self-start lg:self-auto">
+            <button
+              type="button"
+              onClick={() => setShowCategoryModal(true)}
+              className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-[#04132B] border border-slate-200 font-semibold text-xs sm:text-sm px-4 py-2 rounded-xl shadow-2xs transition cursor-pointer"
+            >
+              <Tags className="w-4 h-4 text-[#FF7A1A]" />
+              <span>{L("Kelola Kategori", "Manage Categories")}</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={handleOpenAdd}
-            className="inline-flex items-center justify-center bg-[#FF7A1A] hover:bg-[#e5680e] active:scale-[0.99] text-white font-semibold text-xs sm:text-sm px-5 py-2 rounded-xl shadow-xs transition cursor-pointer"
-          >
-            {L("+ Tambah Barang", "+ Add Item")}
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={handleOpenAdd}
+              className="inline-flex items-center justify-center bg-[#FF7A1A] hover:bg-[#e5680e] active:scale-[0.99] text-white font-semibold text-xs sm:text-sm px-5 py-2 rounded-xl shadow-xs transition cursor-pointer"
+            >
+              {L("+ Tambah Barang", "+ Add Item")}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 4 Kartu Metrik */}
@@ -570,14 +573,16 @@ export default function DataBarang() {
                 <th className="py-3 px-4 text-center">
                   {L("Batas Min", "Min Limit")}
                 </th>
-                <th className="py-3 px-4 text-center">{L("Aksi", "Action")}</th>
+                {canManage && (
+                  <th className="py-3 px-4 text-center">{L("Aksi", "Action")}</th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs sm:text-sm text-slate-700">
               {paginatedRows.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={8}
+                    colSpan={canManage ? 8 : 7}
                     className="py-8 text-center text-xs sm:text-sm text-slate-500"
                   >
                     {L(
@@ -649,28 +654,30 @@ export default function DataBarang() {
                       <td className="py-3 px-4 text-center font-semibold text-slate-600 whitespace-nowrap">
                         {row.batasMin} {row.satuan}
                       </td>
-                      <td className="py-3 px-4 text-center whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEdit(row)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-orange-50 hover:bg-[#FF7A1A] text-[#d9620c] hover:text-white font-semibold text-xs transition cursor-pointer"
-                          >
-                            <Pencil className="w-3 h-3" />
-                            <span>{L("Edit", "Edit")}</span>
-                          </button>
-                          {isAdmin && (
+                      {canManage && (
+                        <td className="py-3 px-4 text-center whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() => setDeleteTarget(row)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-600 text-red-600 hover:text-white font-semibold text-xs transition cursor-pointer"
+                              onClick={() => handleOpenEdit(row)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-orange-50 hover:bg-[#FF7A1A] text-[#d9620c] hover:text-white font-semibold text-xs transition cursor-pointer"
                             >
-                              <Trash2 className="w-3 h-3" />
-                              <span>{L("Hapus", "Delete")}</span>
+                              <Pencil className="w-3 h-3" />
+                              <span>{L("Edit", "Edit")}</span>
                             </button>
-                          )}
-                        </div>
-                      </td>
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTarget(row)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-600 text-red-600 hover:text-white font-semibold text-xs transition cursor-pointer"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                <span>{L("Hapus", "Delete")}</span>
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   );
                 })
